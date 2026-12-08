@@ -1,4 +1,4 @@
-const CACHE_NAME = "pressipro-v7";
+const CACHE_NAME = "pressipro-v8";
 const OFFLINE_URL = "/offline";
 
 // App shell public uniquement : ne jamais pré-cacher des routes protégées
@@ -9,8 +9,10 @@ const PRECACHE_URLS = [
   "/login",
   "/register",
   "/favicon.svg",
+  "/apple-touch-icon.png",
   "/icon-192.png",
   "/icon-512.png",
+  "/icon-maskable-512.png",
   "/icon-192.svg",
   "/icon-512.svg",
   "/manifest.json",

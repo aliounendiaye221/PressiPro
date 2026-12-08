@@ -16,7 +16,7 @@ export default function OgImage() {
           justifyContent: "center",
           width: "100%",
           height: "100%",
-          background: "linear-gradient(135deg, #2563eb 0%, #4f46e5 50%, #7c3aed 100%)",
+          background: "linear-gradient(135deg, #0f172a 0%, #0c4a6e 55%, #06b6d4 100%)",
           fontFamily: "sans-serif",
         }}
       >
@@ -30,28 +30,66 @@ export default function OgImage() {
         >
           <div
             style={{
-              width: "72px",
-              height: "72px",
-              borderRadius: "16px",
-              background: "rgba(255,255,255,0.2)",
+              width: "76px",
+              height: "76px",
+              borderRadius: "20px",
+              background: "linear-gradient(135deg, #08203E 0%, #0369A1 52%, #22D3EE 100%)",
+              border: "2px solid rgba(255,255,255,0.22)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              fontSize: "36px",
-              color: "#fff",
-              fontWeight: 800,
             }}
           >
-            PP
+            <svg width="60" height="60" viewBox="0 0 64 64" fill="none">
+              <path
+                d="M28.2 18.8C28.2 15.8 30.1 14 32.3 14C34.8 14 36.4 15.7 36.4 17.9C36.4 20.1 34.4 21.3 32 22.7V25.5"
+                stroke="#FFFFFF"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M19.5 34.5L11.8 39.2C10.4 40.1 11 42.2 12.7 42.2H20.8"
+                stroke="#FFFFFF"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M44.5 34.5L52.2 39.2C53.6 40.1 53 42.2 51.3 42.2H43.2"
+                stroke="#FFFFFF"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M23.5 28.4C26.1 26.6 29 25.8 32 25.8C35 25.8 37.9 26.6 40.5 28.4L38.7 33.4C36.7 31.9 34.4 31.2 32 31.2C29.6 31.2 27.3 31.9 25.3 33.4L23.5 28.4Z"
+                fill="#FFFFFF"
+              />
+              <path
+                d="M21.4 29.8L29.6 39.2L22.6 47.6L17.8 36.8C17.2 35.4 17.6 33.7 18.7 32.6L21.4 29.8Z"
+                fill="#FFFFFF"
+              />
+              <path
+                d="M42.6 29.8L34.4 39.2L41.4 47.6L46.2 36.8C46.8 35.4 46.4 33.7 45.3 32.6L42.6 29.8Z"
+                fill="#FFFFFF"
+              />
+              <circle cx="32" cy="44.2" r="1.9" fill="#FFFFFF" />
+              <path
+                d="M48.5 18.5L50.1 22.4L54 24L50.1 25.6L48.5 29.5L46.9 25.6L43 24L46.9 22.4L48.5 18.5Z"
+                fill="#38BDF8"
+              />
+            </svg>
           </div>
           <span
             style={{
               fontSize: "56px",
               fontWeight: 800,
-              color: "#ffffff",
+              display: "flex",
             }}
           >
-            PressiPro
+            <span style={{ color: "#ffffff" }}>Pressi</span>
+            <span style={{ color: "#22D3EE" }}>Pro</span>
           </span>
         </div>
         <div

@@ -43,6 +43,10 @@ import {
 } from "lucide-react";
 import { printDirectlyPOS } from "@/lib/receipt/escpos";
 import { normalizePhoneForWhatsApp } from "@/lib/phone";
+import {
+  resolveTenantWavePaymentLink,
+  WAVE_UNCONFIGURED_MESSAGE,
+} from "@/lib/wave-tenant";
 import { EditOrderModal } from "@/components/edit-order-modal";
 
 interface OrderDetail {
@@ -641,6 +645,7 @@ export default function OrderDetailPage() {
 
   const amountDue = order.totalAmount - order.paidAmount;
   const paymentStatus = amountDue <= 0 ? "PAYE" : order.paidAmount > 0 ? "PARTIEL" : "IMPAYE";
+  const tenantWavePaymentLink = resolveTenantWavePaymentLink(tenant);
   const isLate = order.promisedAt && new Date(order.promisedAt) < new Date() && order.status !== "LIVRE";
   const nextStatus = NEXT_STATUS[order.status];
   const nextAction = nextStatus ? STATUS_ACTIONS[order.status] : null;
@@ -652,6 +657,9 @@ export default function OrderDetailPage() {
       let msg = `🧺 *${pressingName}*\nBonjour *${customerName}*,\n\nExcellente nouvelle ! Vos vêtements déposés sous la commande *${order.code}* sont lavés, repassés et *PRÊTS à être récupérés* en boutique ! ✨`;
       if (remaining > 0) {
         msg += `\n\n💰 Reste à régler : *${formatFCFA(remaining)}*`;
+        if (tenantWavePaymentLink) {
+          msg += `\n💳 Régler via Wave : ${tenantWavePaymentLink}`;
+        }
       } else {
         msg += `\n\n✅ Commande entièrement réglée.`;
       }
@@ -661,6 +669,9 @@ export default function OrderDetailPage() {
     let msg = `🧺 *${pressingName}*\nBonjour *${customerName}*,\n\nVoici le reçu de votre dépôt *${order.code}* au pressing.\nMontant Total : *${formatFCFA(order.totalAmount)}*`;
     if (remaining > 0) {
       msg += `\n⚠️ Reste à payer : *${formatFCFA(remaining)}*`;
+      if (tenantWavePaymentLink) {
+        msg += `\n💳 Régler via Wave : ${tenantWavePaymentLink}`;
+      }
     }
     msg += `\n\nMerci de votre fidélité ! 🙏`;
     return msg;
@@ -1002,20 +1013,36 @@ export default function OrderDetailPage() {
               </div>
               {amountDue > 0 && (
                 <div className="flex items-center gap-1.5">
-                  <button
-                    className="btn-secondary text-xs border-[#1DA1F2]/30 text-[#0c85d0] bg-[#1DA1F2]/10 hover:bg-[#1DA1F2]/20 flex items-center gap-1.5 shadow-sm font-semibold"
-                    onClick={generateWaveLink}
-                    title="Générer un lien de paiement Wave direct pour le client"
-                  >
-                    <Smartphone className="w-3.5 h-3.5 text-[#1DA1F2]" />
-                    Lien Wave
-                  </button>
+                  {tenantWavePaymentLink && (
+                    <button
+                      className="btn-secondary text-xs border-[#1DA1F2]/30 text-[#0c85d0] bg-[#1DA1F2]/10 hover:bg-[#1DA1F2]/20 flex items-center gap-1.5 shadow-sm font-semibold"
+                      onClick={generateWaveLink}
+                      title="Générer le lien de paiement Wave du pressing pour le client"
+                    >
+                      <Smartphone className="w-3.5 h-3.5 text-[#1DA1F2]" />
+                      Lien Wave
+                    </button>
+                  )}
                   <button className="btn-primary text-xs" onClick={() => setShowPayment(true)}>
                     <Plus className="w-3 h-3" /> Paiement
                   </button>
                 </div>
               )}
             </div>
+
+            {amountDue > 0 && !tenantWavePaymentLink && (
+              <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-800 flex flex-wrap items-center justify-between gap-2">
+                <span>{WAVE_UNCONFIGURED_MESSAGE}</span>
+                {isAdmin && (
+                  <Link
+                    href="/settings"
+                    className="font-semibold text-[#0c85d0] hover:underline whitespace-nowrap"
+                  >
+                    Configurer le lien Wave →
+                  </Link>
+                )}
+              </div>
+            )}
 
             {showPayment && (
               <div className="bg-gray-50 p-3 rounded-lg mb-3 space-y-2">

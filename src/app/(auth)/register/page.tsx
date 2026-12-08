@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { useAuth } from "@/components/auth-provider";
 import Link from "next/link";
+import { BrandLogo, BrandWordmark } from "@/components/brand-logo";
 import {
   Sparkles,
   Eye,
@@ -12,10 +13,7 @@ import {
   ArrowRight,
   ArrowLeft,
   CheckCircle2,
-  ShieldCheck,
-  Zap,
   MapPin,
-  Phone,
 } from "lucide-react";
 
 export default function RegisterPage() {
@@ -98,11 +96,9 @@ export default function RegisterPage() {
       <div className="w-full max-w-lg animate-fade-in space-y-6">
         {/* HEADER */}
         <div className="text-center">
-          <div className="w-16 h-16 bg-gradient-to-br from-primary-600 via-primary-500 to-teal-600 rounded-2xl flex items-center justify-center mx-auto mb-3.5 shadow-xl shadow-primary-500/25">
-            <span className="text-white font-black text-2xl">P</span>
-          </div>
-          <h1 className="text-3xl font-black bg-gradient-to-r from-primary-700 via-primary-600 to-teal-600 dark:from-primary-400 dark:to-teal-300 bg-clip-text text-transparent">
-            PressiPro
+          <BrandLogo size={64} className="mx-auto mb-3.5 shadow-xl shadow-cyan-500/20 rounded-2xl" />
+          <h1 className="text-3xl font-black tracking-tight">
+            <BrandWordmark className="text-3xl font-black" />
           </h1>
           <p className="text-gray-500 dark:text-slate-400 text-sm mt-1">
             Rejoignez le logiciel moderne de gestion de pressing au Sénégal
@@ -364,8 +360,8 @@ export default function RegisterPage() {
               <span>Paiement direct</span>
             </div>
             <div className="p-2 rounded-xl bg-gray-50 dark:bg-slate-800/40">
-              <span className="block font-bold text-gray-800 dark:text-slate-200">Vitrine Web</span>
-              <span>Devis en ligne</span>
+              <span className="block font-bold text-gray-800 dark:text-slate-200">Suivi Temps Réel</span>
+              <span>Caisse &amp; Bilan</span>
             </div>
           </div>
 

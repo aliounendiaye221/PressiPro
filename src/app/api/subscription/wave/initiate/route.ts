@@ -61,6 +61,7 @@ export async function POST(request: NextRequest) {
       VALUES (${`sp_${transactionId}`}, ${tenant.id}, ${plan}, ${amount}, ${transactionId}, 'PENDING', NOW(), NOW())
     `;
 
+    // Route réservée exclusivement aux abonnements SaaS PressiPro (SUB-*), jamais aux paiements clients (PPO-*).
     // 1. Si Wave Checkout API officielle est configurée
     if (isWaveConfigured()) {
       try {
@@ -89,9 +90,14 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 2. Lien Wave Business officiel réel de la plateforme PressiPro
-    const platformWaveUrl =
-      process.env.PLATFORM_WAVE_URL || "https://pay.wave.com/m/M_sn_3em1Iu3-fUxZ/c/sn/";
+    // 2. Lien Wave Business configuré pour la plateforme PressiPro (abonnements SaaS uniquement)
+    const platformWaveUrl = process.env.PLATFORM_WAVE_URL?.trim();
+    if (!platformWaveUrl) {
+      return errorResponse(
+        "Le paiement d'abonnement Wave n'est pas configuré sur le serveur.",
+        503
+      );
+    }
 
     return successResponse({
       paymentUrl: platformWaveUrl,

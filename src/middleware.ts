@@ -7,13 +7,11 @@ const BASE_PUBLIC_PATHS = [
   "/privacy",
   "/terms",
   "/offline",
-  "/p",
   "/api/auth/login",
   "/api/auth/register",
   "/api/health",
   "/share/receipt",
   "/api/public/receipt",
-  "/api/public/pressing",
   "/api/webhooks",
 ];
 

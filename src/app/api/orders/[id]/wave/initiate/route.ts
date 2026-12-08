@@ -2,9 +2,10 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireTenantSession } from "@/lib/tenant";
 import { createReceiptShareToken } from "@/lib/receipt-share";
-import { createWaveCheckoutSession, isWaveConfigured } from "@/lib/wave";
-import { generateTransactionId } from "@/lib/cinetpay";
-import { normalizeSafeWaveMerchantUrl } from "@/lib/order-payment-reconcile";
+import {
+  resolveTenantWavePaymentLink,
+  WAVE_UNCONFIGURED_MESSAGE,
+} from "@/lib/wave-tenant";
 import { errorResponse, successResponse, handleApiError } from "@/lib/api-utils";
 
 export async function POST(
@@ -26,6 +27,7 @@ export async function POST(
         tenant: {
           select: {
             name: true,
+            wavePaymentLink: true,
             waveNumber: true,
           },
         },
@@ -41,52 +43,30 @@ export async function POST(
       return errorResponse("Cette commande est déjà totalement soldée.", 400);
     }
 
+    // Isolation Multi-Tenant stricte : aucun fallback vers un compte ou lien Wave global
+    const safeWaveUrl = resolveTenantWavePaymentLink(order.tenant);
+    if (!safeWaveUrl) {
+      return errorResponse(WAVE_UNCONFIGURED_MESSAGE, 400);
+    }
+
     const token = await createReceiptShareToken({
       orderId: order.id,
       tenantId: order.tenantId,
     });
 
-    const transactionId = generateTransactionId(order.code, {
-      tenantId: order.tenantId,
-      orderId: order.id,
-    });
     const origin = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
-    const successUrl = `${origin}/share/receipt/${token}?payment=return&provider=wave&tx=${encodeURIComponent(transactionId)}`;
-    const errorUrl = `${origin}/share/receipt/${token}?payment=error&provider=wave&tx=${encodeURIComponent(transactionId)}`;
     const receiptShareUrl = `${origin}/share/receipt/${token}`;
 
-    let directPaymentUrl: string | null = normalizeSafeWaveMerchantUrl(order.tenant.waveNumber);
-
-    if (!directPaymentUrl && isWaveConfigured()) {
-      try {
-        const waveSession = await createWaveCheckoutSession({
-          amount: amountDue,
-          clientReference: transactionId,
-          successUrl,
-          errorUrl,
-          restrictPayerMobile: order.customer.phone || undefined,
-        });
-        directPaymentUrl = waveSession.wave_launch_url;
-      } catch (waveErr) {
-        console.warn(
-          "[Wave Order Checkout Warning]",
-          waveErr instanceof Error ? waveErr.message : waveErr
-        );
-      }
-    }
-
-    const paymentLinkToUse = directPaymentUrl || receiptShareUrl;
-    const whatsappMessage = `Bonjour ${order.customer.name}, voici votre lien pour régler votre commande de pressing ${order.code} chez ${order.tenant.name} (Montant : ${amountDue.toLocaleString("fr-FR")} FCFA) :\n${paymentLinkToUse}\n\nPaiement direct et sécurisé via Wave.`;
+    const whatsappMessage = `Bonjour ${order.customer.name}, voici le lien Wave de ${order.tenant.name} pour régler votre commande ${order.code} (Montant restant : ${amountDue.toLocaleString("fr-FR")} FCFA) :\n${safeWaveUrl}\n\nSuivi de votre commande : ${receiptShareUrl}`;
 
     return successResponse({
       orderCode: order.code,
       amountDue,
-      directPaymentUrl,
+      directPaymentUrl: safeWaveUrl,
       receiptShareUrl,
-      paymentLink: paymentLinkToUse,
-      transactionId,
+      paymentLink: safeWaveUrl,
       whatsappMessage,
-      provider: "WAVE",
+      provider: "WAVE_BUSINESS_LINK",
     });
   } catch (error) {
     return handleApiError(error);

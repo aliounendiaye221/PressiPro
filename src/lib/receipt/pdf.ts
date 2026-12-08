@@ -6,6 +6,10 @@ import { formatDate, getPaymentStatus, type ReceiptData } from "./mapper";
 import { ReceiptPDF } from "./template";
 import { generateQRDataURL } from "./qr";
 import { createReceiptShareToken } from "@/lib/receipt-share";
+import {
+  resolveTenantWavePaymentLink,
+  resolveTenantWavePhoneNumber,
+} from "@/lib/wave-tenant";
 
 const RECEIPT_CACHE_TTL_MS = 10 * 60 * 1000;
 const RECEIPT_CACHE_MAX_ENTRIES = 40;
@@ -103,6 +107,7 @@ async function fetchOrderForReceipt(tenantId: string, orderId: string) {
           logoUrl: true,
           brandPrimaryColor: true,
           brandAccentColor: true,
+          wavePaymentLink: true,
           waveNumber: true,
           omNumber: true,
         },
@@ -120,6 +125,8 @@ function buildFingerprint(order: OrderForReceipt, isDuplicate: boolean): string 
     order.totalAmount,
     order.paidAmount,
     order.items.length,
+    order.tenant.wavePaymentLink || "",
+    order.tenant.waveNumber || "",
     isDuplicate ? "duplicate" : "standard",
   ].join(":");
 }
@@ -149,7 +156,8 @@ async function buildReceiptData(order: OrderForReceipt, isDuplicate: boolean): P
     tenantAccentColor: order.tenant.brandAccentColor,
     tenantAddress: order.tenant.address,
     tenantPhone: order.tenant.phone,
-    tenantWaveNumber: order.tenant.waveNumber,
+    tenantWavePaymentLink: resolveTenantWavePaymentLink(order.tenant),
+    tenantWaveNumber: resolveTenantWavePhoneNumber(order.tenant),
     tenantOmNumber: order.tenant.omNumber,
     orderCode: order.code,
     orderDate: formatDate(order.createdAt.toISOString()),

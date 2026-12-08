@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { auditLog } from "@/lib/audit";
 import { verifyOrderTransactionBinding } from "@/lib/cinetpay";
+import { normalizeWavePaymentLink } from "@/lib/wave-tenant";
 import type { PaymentMethod } from "@prisma/client";
 
 export interface ResolvedOrderTarget {
@@ -15,27 +16,7 @@ export interface ResolvedOrderTarget {
  * Valide strictement une URL marchande Wave configurée par un pressing (empêche tout Open Redirect).
  */
 export function normalizeSafeWaveMerchantUrl(raw: string | null | undefined): string | null {
-  const trimmed = (raw || "").trim();
-  if (!trimmed) return null;
-
-  const looksLikeUrl =
-    trimmed.startsWith("https://") ||
-    trimmed.startsWith("http://") ||
-    trimmed.startsWith("pay.wave.com/");
-  if (!looksLikeUrl) return null;
-
-  try {
-    const candidate = trimmed.startsWith("http") ? trimmed : `https://${trimmed}`;
-    const parsed = new URL(candidate);
-    if (parsed.protocol !== "https:") return null;
-    const host = parsed.hostname.toLowerCase();
-    if (host === "pay.wave.com" || host === "wave.com" || host.endsWith(".wave.com")) {
-      return parsed.toString();
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  return normalizeWavePaymentLink(raw);
 }
 
 /**

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { BrandLogo } from "@/components/brand-logo";
 import {
   Sparkles,
   CheckCircle2,
@@ -17,16 +18,15 @@ import {
   ArrowRight,
   Minimize2,
   Check,
-  Store,
-  ExternalLink,
-  ShieldCheck,
   Zap,
+  Smartphone,
+  Keyboard,
 } from "lucide-react";
 
 interface DashboardOnboardingProps {
   totalOrders: number;
   tenantName?: string;
-  tenantId?: string;
+  hasWaveLink?: boolean;
   hasWaveOrOm?: boolean;
   hasExpenses?: boolean;
 }
@@ -34,7 +34,7 @@ interface DashboardOnboardingProps {
 export function DashboardOnboarding({
   totalOrders,
   tenantName,
-  tenantId,
+  hasWaveLink = false,
   hasWaveOrOm = false,
   hasExpenses = false,
 }: DashboardOnboardingProps) {
@@ -44,20 +44,23 @@ export function DashboardOnboarding({
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
 
   useEffect(() => {
-    const saved = localStorage.getItem("pressipro_onboarding_state");
-    const welcomeSeen = localStorage.getItem("pressipro_welcome_seen");
+    const frameId = requestAnimationFrame(() => {
+      const saved = localStorage.getItem("pressipro_onboarding_state");
+      const welcomeSeen = localStorage.getItem("pressipro_welcome_seen");
 
-    if (saved === "floating" || saved === "docked" || saved === "dismissed") {
-      setViewState(saved === "dismissed" ? "floating" : saved);
-    } else {
-      // First time: docked slim ribbon
-      setViewState("docked");
-    }
+      if (saved === "floating" || saved === "docked" || saved === "dismissed") {
+        setViewState(saved === "dismissed" ? "floating" : saved);
+      } else {
+        // First time: docked slim ribbon
+        setViewState("docked");
+      }
 
-    // Show first-time welcome celebration if zero orders and not yet closed
-    if (totalOrders === 0 && !welcomeSeen) {
-      setShowWelcomeModal(true);
-    }
+      // Show first-time welcome celebration strictly when zero orders and not yet closed
+      if (totalOrders === 0 && !welcomeSeen) {
+        setShowWelcomeModal(true);
+      }
+    });
+    return () => cancelAnimationFrame(frameId);
   }, [totalOrders]);
 
   const setAndSaveState = (state: "docked" | "drawer" | "floating") => {
@@ -84,17 +87,6 @@ export function DashboardOnboarding({
       tip: "Astuce : Vous pouvez ajuster vos prix en 1 clic dans l'onglet Services & Articles et ajouter vos propres prestations.",
     },
     {
-      id: "storefront",
-      title: "Votre Vitrine & Simulateur en ligne",
-      desc: "Un lien public à partager à vos clients pour estimer leur linge et commander.",
-      completed: true,
-      link: tenantId ? `/p/${tenantId}` : "/settings",
-      actionLabel: "Ouvrir ma vitrine",
-      isExternal: Boolean(tenantId),
-      icon: Store,
-      tip: "Astuce : Partagez votre lien de vitrine sur votre statut WhatsApp ou profil Instagram. Vos clients peuvent y choisir leurs vêtements et vous envoyer une demande de collecte.",
-    },
-    {
       id: "order",
       title: "Enregistrer votre premier dépôt",
       desc: "Saisissez les articles, acompte et date de retrait en moins de 30 secondes.",
@@ -115,14 +107,24 @@ export function DashboardOnboarding({
       tip: "Astuce : Le bouton WhatsApp sur chaque commande pré-remplit le message avec le nom du client et le montant restant à régler.",
     },
     {
+      id: "wave_link",
+      title: "Activer votre lien personnel Wave Business",
+      desc: "Encaissez vos clients directement sur votre compte Wave (sans jamais passer par un compte tiers).",
+      completed: Boolean(hasWaveLink),
+      link: "/settings",
+      actionLabel: "Configurer mon lien Wave",
+      icon: Smartphone,
+      tip: "Astuce : Collez votre lien personnel https://pay.wave.com/m/... dans Paramètres > Mon Pressing. Tant qu'il est vide, le bouton Wave reste masqué par sécurité.",
+    },
+    {
       id: "payment",
-      title: "Configurer vos coordonnées Wave & OM",
-      desc: "Affichez vos numéros de paiement direct sur les tickets de caisse et reçus digitaux.",
+      title: "Afficher vos numéros Wave & OM sur reçus",
+      desc: "Ajoutez vos numéros de téléphone Wave / Orange Money en pied de ticket client.",
       completed: hasWaveOrOm,
       link: "/settings",
-      actionLabel: "Ajouter Wave / OM",
+      actionLabel: "Numéros de caisse",
       icon: CreditCard,
-      tip: "Astuce : Les clients peuvent scanner le QR code pour payer directement avec l'application Wave sans erreur de numéro.",
+      tip: "Astuce : Ces numéros sont facultatifs et apparaissent uniquement à titre informatif sur les reçus imprimés ou PDF.",
     },
     {
       id: "expenses",
@@ -322,7 +324,7 @@ export function DashboardOnboarding({
             {/* Steps List */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {steps.map((step, index) => {
-                const Icon = step.icon;
+                const StepIcon = step.icon;
                 const isTipOpen = expandedTip === step.id;
 
                 return (
@@ -352,13 +354,14 @@ export function DashboardOnboarding({
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
                           <h4
-                            className={`text-sm font-bold truncate ${
+                            className={`text-sm font-bold truncate flex items-center gap-1.5 ${
                               step.completed
                                 ? "text-gray-700 dark:text-slate-300 line-through decoration-gray-400"
                                 : "text-gray-900 dark:text-white"
                             }`}
                           >
-                            {step.title}
+                            <StepIcon className="w-3.5 h-3.5 text-primary-600 dark:text-primary-400 shrink-0" />
+                            <span className="truncate">{step.title}</span>
                           </h4>
                           <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500">
                             {step.completed ? "Validé" : "À faire"}
@@ -371,26 +374,14 @@ export function DashboardOnboarding({
 
                         {/* Action Link & Tip trigger */}
                         <div className="flex items-center justify-between gap-2 mt-3 pt-2 border-t border-gray-100 dark:border-slate-800 flex-wrap">
-                          {step.isExternal ? (
-                            <a
-                              href={step.link}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-bold text-primary-600 dark:text-primary-400 hover:underline"
-                            >
-                              <span>{step.actionLabel}</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          ) : (
-                            <Link
-                              href={step.link}
-                              onClick={() => setViewState("floating")}
-                              className="inline-flex items-center gap-1 text-xs font-bold text-primary-600 dark:text-primary-400 hover:underline"
-                            >
-                              <span>{step.actionLabel}</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </Link>
-                          )}
+                          <Link
+                            href={step.link}
+                            onClick={() => setViewState("floating")}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-primary-600 dark:text-primary-400 hover:underline"
+                          >
+                            <span>{step.actionLabel}</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </Link>
 
                           <button
                             type="button"
@@ -416,6 +407,32 @@ export function DashboardOnboarding({
                   </div>
                 );
               })}
+
+              {/* Compact Raccourcis & Astuces section */}
+              <div className="rounded-2xl border border-sky-200/70 dark:border-sky-900/60 bg-sky-50/60 dark:bg-sky-950/30 p-3.5 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-sky-900 dark:text-sky-200">
+                  <Keyboard className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                  <span>Raccourcis &amp; Astuces du comptoir</span>
+                </div>
+                <ul className="space-y-1.5 text-[11px] text-sky-900/85 dark:text-sky-200/85">
+                  <li className="flex items-start gap-2">
+                    <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-sky-200 dark:border-slate-700 font-mono text-[10px] font-bold shrink-0">Ctrl+K</kbd>
+                    <span>Recherche rapide de commande (code), client ou action immédiate.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="font-bold text-sky-700 dark:text-sky-300 shrink-0">1 clic</span>
+                    <span>Passez un dépôt en <strong>Prêt</strong> / <strong>Livré</strong> ou encaissez depuis le tableau de bord.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="font-bold text-amber-600 dark:text-amber-400 shrink-0">⚡</span>
+                    <span>Épinglez vos articles les plus fréquents en <strong>Favoris caisse</strong> dans Paramètres &gt; Services.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">FCFA</span>
+                    <span>Utilisez la calculatrice de rendu monnaie espèces directement sur Nouveau dépôt.</span>
+                  </li>
+                </ul>
+              </div>
             </div>
 
             {/* Drawer Footer */}
@@ -451,9 +468,7 @@ export function DashboardOnboarding({
         >
           <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-100 dark:border-slate-800 space-y-5 text-gray-900 dark:text-white animate-scale-up">
             <div className="flex items-start justify-between gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-primary-600 to-teal-500 text-white flex items-center justify-center font-bold text-2xl shadow-lg shadow-primary-500/25">
-                🎉
-              </div>
+              <BrandLogo size={48} className="rounded-2xl shadow-lg shadow-cyan-500/20" />
               <button
                 type="button"
                 onClick={closeWelcomeModal}
@@ -489,16 +504,6 @@ export function DashboardOnboarding({
                   <p className="text-sky-800/80 dark:text-sky-300/80 mt-0.5">Partage WhatsApp instantané avec QR code et bouton de paiement Wave.</p>
                 </div>
               </div>
-
-              {tenantId && (
-                <div className="p-3 rounded-2xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200/70 dark:border-purple-800/60 flex items-start gap-3">
-                  <Store className="w-5 h-5 text-purple-600 dark:text-purple-400 shrink-0 mt-0.5" />
-                  <div className="text-xs">
-                    <p className="font-bold text-purple-900 dark:text-purple-200">Votre Vitrine en ligne active</p>
-                    <p className="text-purple-800/80 dark:text-purple-300/80 mt-0.5">Partagez votre lien public pour que vos clients estiment leur linge en ligne.</p>
-                  </div>
-                </div>
-              )}
             </div>
 
             <div className="pt-2 flex flex-col gap-2">

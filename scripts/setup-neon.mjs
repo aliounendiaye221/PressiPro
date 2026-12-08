@@ -22,6 +22,7 @@ const statements = [
     "address" TEXT,
     "phone" TEXT,
     "logoUrl" TEXT,
+    "wavePaymentLink" TEXT,
     "waveNumber" TEXT,
     "omNumber" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,

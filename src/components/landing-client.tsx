@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { Zap, ArrowRight, Menu, X } from "lucide-react";
+import { ArrowRight, Menu, X } from "lucide-react";
+import { BrandLogo, BrandWordmark } from "@/components/brand-logo";
 
 export function AnimatedCounter({
   end,
@@ -90,13 +91,9 @@ export function LandingNavbar() {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 lg:h-20">
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 bg-gradient-to-br from-primary-500 to-primary-700 rounded-xl flex items-center justify-center shadow-lg shadow-primary-500/30">
-              <Zap className="w-5 h-5 text-white" />
-            </div>
-            <span className="text-xl font-bold bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-transparent">
-              PressiPro
-            </span>
+          <div className="flex items-center gap-2.5">
+            <BrandLogo size={36} className="shadow-lg shadow-cyan-500/20 rounded-xl" />
+            <BrandWordmark className="text-xl font-extrabold tracking-tight" />
           </div>
 
           <div className="hidden md:flex items-center gap-8">

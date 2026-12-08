@@ -130,10 +130,11 @@ export async function printDirectlyPOS(data: ReceiptData): Promise<void> {
 
         await writeLine("--------------------------------");
 
-        if ((data.tenantWaveNumber || data.tenantOmNumber) && data.amountDue > 0) {
+        if ((data.tenantWaveNumber || data.tenantWavePaymentLink || data.tenantOmNumber) && data.amountDue > 0) {
             await write(ALIGN_CENTER);
             await writeLine("Paiement mobile disponible:");
             if (data.tenantWaveNumber) await writeLine(`Wave : ${data.tenantWaveNumber}`);
+            else if (data.tenantWavePaymentLink) await writeLine("Wave : Payer via le QR code");
             if (data.tenantOmNumber) await writeLine(`OM   : ${data.tenantOmNumber}`);
             await writeLine("--------------------------------");
         }

@@ -7,6 +7,10 @@ import {
 import { cookies } from "next/headers";
 import { successResponse, handleApiError, errorResponse } from "@/lib/api-utils";
 import { prisma } from "@/lib/db";
+import {
+  resolveTenantWavePaymentLink,
+  resolveTenantWavePhoneNumber,
+} from "@/lib/wave-tenant";
 
 export async function GET() {
   try {
@@ -29,6 +33,7 @@ export async function GET() {
           phone: true,
           address: true,
           logoUrl: true,
+          wavePaymentLink: true,
           waveNumber: true,
           omNumber: true,
           brandPrimaryColor: true,
@@ -36,7 +41,7 @@ export async function GET() {
         },
       });
     } catch {
-      // Fallback query without branding columns if DB schema is in transitional state
+      // Fallback query without branding/wavePaymentLink columns if DB schema is in transitional state
       tenant = await prisma.tenant.findUnique({
         where: { id: session.tenantId },
         select: {
@@ -55,6 +60,14 @@ export async function GET() {
       return errorResponse("Tenant introuvable", 404);
     }
 
+    const normalizedTenant = tenant
+      ? {
+          ...tenant,
+          wavePaymentLink: resolveTenantWavePaymentLink(tenant),
+          waveNumber: resolveTenantWavePhoneNumber(tenant),
+        }
+      : null;
+
     const response = successResponse({
       user: {
         id: session.userId,
@@ -62,7 +75,7 @@ export async function GET() {
         email: session.email,
         role: session.role,
       },
-      tenant,
+      tenant: normalizedTenant,
       isImpersonated,
     });
 

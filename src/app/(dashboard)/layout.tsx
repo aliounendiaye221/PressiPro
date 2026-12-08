@@ -6,6 +6,9 @@ import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { BrandLogo, BrandWordmark } from "@/components/brand-logo";
+import { ToastProvider } from "@/components/toast-provider";
+import { CommandPalette } from "@/components/command-palette";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import {
@@ -93,20 +96,11 @@ function Sidebar({ mobileOpen, setMobileOpen }: SidebarProps) {
                 className="w-10 h-10 rounded-xl object-cover shadow-md ring-1 ring-gray-200/80 dark:ring-slate-700"
               />
             ) : (
-              <div
-                style={{
-                  backgroundColor: tenant?.brandPrimaryColor || undefined,
-                }}
-                className="w-10 h-10 bg-gradient-to-br from-primary-600 via-primary-500 to-primary-700 rounded-xl flex items-center justify-center shadow-lg shadow-primary-500/25"
-              >
-                <span className="text-white font-black text-lg">
-                  {tenant?.name?.charAt(0).toUpperCase() || "P"}
-                </span>
-              </div>
+              <BrandLogo size={40} className="rounded-xl shadow-lg shadow-cyan-500/20" />
             )}
             <div className="min-w-0">
-              <h1 className="text-lg font-extrabold bg-gradient-to-r from-primary-700 to-primary-500 dark:from-primary-400 dark:to-primary-300 bg-clip-text text-transparent truncate">
-                {tenant?.name ? "PressiPro" : "PressiPro"}
+              <h1 className="truncate">
+                <BrandWordmark className="text-lg font-extrabold tracking-tight" />
               </h1>
               {tenant && (
                 <p className="text-xs text-gray-500 dark:text-slate-400 truncate max-w-[150px] font-medium">
@@ -262,14 +256,7 @@ function MobileTopBar({ setMobileOpen }: { setMobileOpen: (open: boolean) => voi
               className="w-7 h-7 rounded-lg object-cover ring-1 ring-gray-200 dark:ring-slate-700 shrink-0"
             />
           ) : (
-            <div
-              style={{
-                backgroundColor: tenant?.brandPrimaryColor || undefined,
-              }}
-              className="w-7 h-7 bg-gradient-to-br from-primary-600 to-primary-700 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-xs shrink-0"
-            >
-              {tenant?.name?.charAt(0).toUpperCase() || "P"}
-            </div>
+            <BrandLogo size={28} className="rounded-lg shadow-xs" />
           )}
           <span className="font-extrabold text-sm text-gray-900 dark:text-slate-100 truncate">
             {tenant?.name || "PressiPro"}
@@ -461,6 +448,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       <MobileBottomNav setMobileOpen={setMobileOpen} />
+      <CommandPalette />
     </div>
   );
 }
@@ -473,7 +461,9 @@ export default function DashboardLayout({
   return (
     <AuthProvider>
       <ThemeProvider>
-        <DashboardShell>{children}</DashboardShell>
+        <ToastProvider>
+          <DashboardShell>{children}</DashboardShell>
+        </ToastProvider>
       </ThemeProvider>
     </AuthProvider>
   );

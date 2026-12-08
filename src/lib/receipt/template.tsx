@@ -291,7 +291,7 @@ export function ReceiptPDF({ data }: { data: ReceiptData }) {
   const itemsHeight = data.items.length * 18;
   const duplicateHeight = data.isDuplicate ? 24 : 0;
   const paymentInfoHeight =
-    (data.tenantWaveNumber || data.tenantOmNumber) && data.amountDue > 0 ? 52 : 0;
+    (data.tenantWaveNumber || data.tenantWavePaymentLink || data.tenantOmNumber) && data.amountDue > 0 ? 52 : 0;
   const qrHeight = data.qrDataUrl ? 85 : 0;
   const dynamicHeight =
     baseHeight + itemsHeight + duplicateHeight + paymentInfoHeight + qrHeight;
@@ -431,12 +431,14 @@ export function ReceiptPDF({ data }: { data: ReceiptData }) {
         </View>
 
         {/* Mobile Money Encart */}
-        {(data.tenantWaveNumber || data.tenantOmNumber) && data.amountDue > 0 && (
+        {(data.tenantWaveNumber || data.tenantWavePaymentLink || data.tenantOmNumber) && data.amountDue > 0 && (
           <View style={[styles.paymentBox, { borderColor: brand.solid }]}>
             <Text style={[styles.paymentTitle, { color: brand.solid }]}>Paiement Mobile Disponible</Text>
-            {data.tenantWaveNumber && (
+            {data.tenantWaveNumber ? (
               <Text style={styles.paymentLine}>Wave : {data.tenantWaveNumber}</Text>
-            )}
+            ) : data.tenantWavePaymentLink ? (
+              <Text style={styles.paymentLine}>Wave : Payer via le QR code ci-dessous</Text>
+            ) : null}
             {data.tenantOmNumber && (
               <Text style={styles.paymentLine}>Orange Money : {data.tenantOmNumber}</Text>
             )}

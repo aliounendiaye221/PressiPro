@@ -103,7 +103,10 @@ export const serviceSchema = z.object({
   category: z.string().max(50).optional().or(z.literal("")),
   isQuickItem: z.boolean().optional(),
   sortOrder: z.number().int().min(-1000).max(10000).optional(),
+  active: z.boolean().optional(),
 });
+
+export const servicePatchSchema = serviceSchema.partial();
 
 // ─── User (admin managing agents) ────────────────────────────
 export const createUserSchema = z.object({

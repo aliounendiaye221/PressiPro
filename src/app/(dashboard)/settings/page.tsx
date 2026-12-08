@@ -2,19 +2,12 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/components/auth-provider";
-import { Package, Users, Plus, Trash2, Zap, Store, Phone, Smartphone, Save, CheckCircle, Weight, Pencil, X, UserX, UserCheck, Lock, KeyRound, Eye, EyeOff, Copy, Check, MessageSquare, AlertCircle, ShieldCheck, Sparkles, ExternalLink, Upload, Image as ImageIcon } from "lucide-react";
+import { useToast } from "@/components/toast-provider";
+import { SettingsServicesTab } from "@/components/settings-services-tab";
+import { Package, Users, Plus, Zap, Store, Phone, Smartphone, Save, CheckCircle, X, UserX, UserCheck, Lock, KeyRound, Eye, EyeOff, Copy, Check, MessageSquare, AlertCircle, ShieldCheck, ExternalLink, Upload } from "lucide-react";
 import { readOfflineCache, writeOfflineCache } from "@/lib/offline-cache";
 import { enqueueOfflineAction } from "@/lib/offline-queue";
-
-interface Service {
-  id: string;
-  name: string;
-  price: number;
-  category: string | null;
-  isQuickItem: boolean;
-  sortOrder: number;
-  pricingType: string;
-}
+import { isValidWavePhoneNumber, normalizeWavePaymentLink } from "@/lib/wave-tenant";
 
 interface User {
   id: string;
@@ -29,6 +22,7 @@ interface TenantInfo {
   name: string;
   address: string | null;
   phone: string | null;
+  wavePaymentLink: string | null;
   waveNumber: string | null;
   omNumber: string | null;
   logoUrl: string | null;
@@ -41,15 +35,11 @@ interface TenantInfo {
 }
 
 const TENANT_CACHE_KEY = "settings:tenant";
-const SERVICES_CACHE_KEY = "settings:services";
 const USERS_CACHE_KEY = "settings:users";
-
-function formatFCFA(n: number) {
-  return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " F";
-}
 
 export default function SettingsPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const isAdmin = user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
   const [tab, setTab] = useState<"pressing" | "services" | "users" | "security">("services");
 
@@ -82,6 +72,7 @@ export default function SettingsPage() {
     name: "",
     address: "",
     phone: "",
+    wavePaymentLink: "",
     waveNumber: "",
     omNumber: "",
     logoUrl: "",
@@ -96,16 +87,6 @@ export default function SettingsPage() {
   const [tenantSuccess, setTenantSuccess] = useState(false);
   const [tenantError, setTenantError] = useState("");
   const [tenantSyncMessage, setTenantSyncMessage] = useState("");
-  const [copiedStorefront, setCopiedStorefront] = useState(false);
-
-  // Services
-  const [services, setServices] = useState<Service[]>([]);
-  const [servicesLoading, setServicesLoading] = useState(true);
-  const [showNewService, setShowNewService] = useState(false);
-  const [newService, setNewService] = useState({ name: "", price: 0, category: "", isQuickItem: false, pricingType: "PER_ITEM" });
-  const [serviceError, setServiceError] = useState("");
-  const [editingService, setEditingService] = useState<Service | null>(null);
-  const [editForm, setEditForm] = useState({ name: "", price: 0, category: "", isQuickItem: false, pricingType: "PER_ITEM" });
 
   // Users
   const [users, setUsers] = useState<User[]>([]);
@@ -114,28 +95,6 @@ export default function SettingsPage() {
   const [newUser, setNewUser] = useState({ name: "", email: "", password: "", role: "AGENT" });
   const [userError, setUserError] = useState("");
   const [userActionLoading, setUserActionLoading] = useState<string | null>(null);
-
-  const fetchServices = useCallback(async () => {
-    setServicesLoading(true);
-    try {
-      const res = await fetch("/api/services");
-      if (res.ok) {
-        const data = await res.json();
-        setServices(data);
-        writeOfflineCache(SERVICES_CACHE_KEY, data);
-      } else {
-        setServiceError("Erreur de chargement des services");
-      }
-    } catch {
-      const cached = readOfflineCache<Service[]>(SERVICES_CACHE_KEY);
-      if (cached) {
-        setServices(cached.data);
-      } else {
-        setServiceError("Erreur réseau");
-      }
-    }
-    setServicesLoading(false);
-  }, []);
 
   const fetchUsers = useCallback(async () => {
     if (!isAdmin) return;
@@ -168,6 +127,7 @@ export default function SettingsPage() {
           name: data.name || "",
           address: data.address || "",
           phone: data.phone || "",
+          wavePaymentLink: data.wavePaymentLink || "",
           waveNumber: data.waveNumber || "",
           omNumber: data.omNumber || "",
           logoUrl: data.logoUrl || "",
@@ -189,6 +149,7 @@ export default function SettingsPage() {
           name: data.name || "",
           address: data.address || "",
           phone: data.phone || "",
+          wavePaymentLink: data.wavePaymentLink || "",
           waveNumber: data.waveNumber || "",
           omNumber: data.omNumber || "",
           logoUrl: data.logoUrl || "",
@@ -206,58 +167,9 @@ export default function SettingsPage() {
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchServices();
     fetchUsers();
     fetchTenant();
-  }, [fetchServices, fetchUsers, fetchTenant]);
-
-  const createService = async () => {
-    setServiceError("");
-    try {
-      const res = await fetch("/api/services", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newService),
-      });
-      const data = await res.json();
-      if (!res.ok) { setServiceError(data.error || "Erreur lors de la création"); return; }
-      setShowNewService(false);
-      setNewService({ name: "", price: 0, category: "", isQuickItem: false, pricingType: "PER_ITEM" });
-      fetchServices();
-    } catch {
-      setServiceError("Erreur réseau");
-    }
-  };
-
-  const updateService = async () => {
-    if (!editingService) return;
-    setServiceError("");
-    try {
-      const res = await fetch(`/api/services/${editingService.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editForm),
-      });
-      const data = await res.json();
-      if (!res.ok) { setServiceError(data.error || "Erreur lors de la modification"); return; }
-      setEditingService(null);
-      fetchServices();
-    } catch {
-      setServiceError("Erreur réseau");
-    }
-  };
-
-  const startEditing = (s: Service) => {
-    setEditingService(s);
-    setEditForm({
-      name: s.name,
-      price: s.price,
-      category: s.category || "",
-      isQuickItem: s.isQuickItem,
-      pricingType: s.pricingType,
-    });
-    setShowNewService(false);
-  };
+  }, [fetchUsers, fetchTenant]);
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -308,19 +220,45 @@ export default function SettingsPage() {
     reader.readAsDataURL(file);
   };
 
+  const normalizedWaveLink = normalizeWavePaymentLink(tenantForm.wavePaymentLink);
+  const hasWaveLinkInput = tenantForm.wavePaymentLink.trim().length > 0;
+  const waveLinkError =
+    hasWaveLinkInput && !normalizedWaveLink
+      ? "Format attendu : https://pay.wave.com/m/... (lien marchand Wave Business uniquement)."
+      : "";
+  const wavePhoneError =
+    tenantForm.waveNumber.trim().length > 0 && !isValidWavePhoneNumber(tenantForm.waveNumber)
+      ? "Numéro téléphone Wave invalide (chiffres uniquement, ex: 78 000 00 00)."
+      : "";
+
   const saveTenant = async () => {
     setTenantError("");
     setTenantSyncMessage("");
+    if (waveLinkError) {
+      setTenantError(waveLinkError);
+      return;
+    }
+    if (wavePhoneError) {
+      setTenantError(wavePhoneError);
+      return;
+    }
     setTenantSaving(true);
     setTenantSuccess(false);
+
+    const normalizedPayload = {
+      ...tenantForm,
+      wavePaymentLink: normalizedWaveLink || "",
+      waveNumber: tenantForm.waveNumber.trim(),
+    };
 
     const optimisticTenant: TenantInfo | null = tenant
       ? {
           ...tenant,
-          ...tenantForm,
+          ...normalizedPayload,
           address: tenantForm.address || null,
           phone: tenantForm.phone || null,
-          waveNumber: tenantForm.waveNumber || null,
+          wavePaymentLink: normalizedWaveLink,
+          waveNumber: tenantForm.waveNumber.trim() || null,
           omNumber: tenantForm.omNumber || null,
           logoUrl: tenantForm.logoUrl || null,
           brandPrimaryColor: tenantForm.brandPrimaryColor || null,
@@ -338,7 +276,7 @@ export default function SettingsPage() {
         request: {
           url: "/api/tenant",
           method: "PUT",
-          body: tenantForm,
+          body: normalizedPayload,
         },
       });
       setTenant(optimisticTenant);
@@ -353,13 +291,24 @@ export default function SettingsPage() {
       const res = await fetch("/api/tenant", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(tenantForm),
+        body: JSON.stringify(normalizedPayload),
       });
       const data = await res.json();
-      if (!res.ok) { setTenantError(data.error || "Erreur lors de la sauvegarde"); return; }
+      if (!res.ok) {
+        const msg = data.error || "Erreur lors de la sauvegarde";
+        setTenantError(msg);
+        toast.error(msg);
+        return;
+      }
       setTenant(data);
+      setTenantForm((prev) => ({
+        ...prev,
+        wavePaymentLink: data.wavePaymentLink || "",
+        waveNumber: data.waveNumber || "",
+      }));
       writeOfflineCache(TENANT_CACHE_KEY, data);
       setTenantSuccess(true);
+      toast.success("Paramètres du pressing sauvegardés");
       setTimeout(() => setTenantSuccess(false), 3000);
     } catch {
       if (optimisticTenant) {
@@ -368,7 +317,7 @@ export default function SettingsPage() {
           request: {
             url: "/api/tenant",
             method: "PUT",
-            body: tenantForm,
+            body: normalizedPayload,
           },
         });
         setTenant(optimisticTenant);
@@ -383,21 +332,6 @@ export default function SettingsPage() {
     }
   };
 
-  const deleteService = async (id: string) => {
-    setServiceError("");
-    try {
-      const res = await fetch(`/api/services/${id}`, { method: "DELETE" });
-      if (!res.ok) {
-        const data = await res.json();
-        setServiceError(data.error || "Erreur lors de la suppression");
-        return;
-      }
-      fetchServices();
-    } catch {
-      setServiceError("Erreur réseau");
-    }
-  };
-
   const createUser = async () => {
     setUserError("");
     try {
@@ -407,12 +341,19 @@ export default function SettingsPage() {
         body: JSON.stringify(newUser),
       });
       const data = await res.json();
-      if (!res.ok) { setUserError(data.error || "Erreur lors de la création"); return; }
+      if (!res.ok) {
+        const msg = data.error || "Erreur lors de la création";
+        setUserError(msg);
+        toast.error(msg);
+        return;
+      }
       setShowNewUser(false);
       setNewUser({ name: "", email: "", password: "", role: "AGENT" });
+      toast.success("Utilisateur créé avec succès");
       fetchUsers();
     } catch {
       setUserError("Erreur réseau");
+      toast.error("Erreur réseau");
     }
   };
 
@@ -424,13 +365,17 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ active: !active }),
       });
-      if (res.ok) fetchUsers();
-      else {
+      if (res.ok) {
+        toast.success(active ? "Utilisateur désactivé" : "Utilisateur réactivé");
+        fetchUsers();
+      } else {
         const data = await res.json();
         setUserError(data.error || "Erreur");
+        toast.error(data.error || "Erreur");
       }
     } catch {
       setUserError("Erreur réseau");
+      toast.error("Erreur réseau");
     }
     setUserActionLoading(null);
   };
@@ -443,13 +388,17 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ role: newRole }),
       });
-      if (res.ok) fetchUsers();
-      else {
+      if (res.ok) {
+        toast.success("Rôle mis à jour");
+        fetchUsers();
+      } else {
         const data = await res.json();
         setUserError(data.error || "Erreur");
+        toast.error(data.error || "Erreur");
       }
     } catch {
       setUserError("Erreur réseau");
+      toast.error("Erreur réseau");
     }
     setUserActionLoading(null);
   };
@@ -485,13 +434,16 @@ export default function SettingsPage() {
       const data = await res.json();
       if (!res.ok) {
         setPwError(data.error || "Erreur lors du changement de mot de passe");
+        toast.error(data.error || "Erreur lors du changement de mot de passe");
       } else {
         setPwSuccess(true);
         setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+        toast.success("Mot de passe modifié avec succès");
         setTimeout(() => setPwSuccess(false), 5000);
       }
     } catch {
       setPwError("Erreur réseau");
+      toast.error("Erreur réseau");
     } finally {
       setPwLoading(false);
     }
@@ -531,11 +483,14 @@ export default function SettingsPage() {
       const data = await res.json();
       if (!res.ok) {
         setResetError(data.error || "Erreur lors de la réinitialisation");
+        toast.error(data.error || "Erreur lors de la réinitialisation");
       } else {
         setResetSuccess(true);
+        toast.success(`Mot de passe réinitialisé pour ${resetModalUser.name}`);
       }
     } catch {
       setResetError("Erreur réseau");
+      toast.error("Erreur réseau");
     } finally {
       setResetLoading(false);
     }
@@ -546,6 +501,7 @@ export default function SettingsPage() {
       navigator.clipboard.writeText(text);
     }
     setCopiedReset(true);
+    toast.info("Mot de passe copié");
     setTimeout(() => setCopiedReset(false), 2500);
   };
 
@@ -559,37 +515,37 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Paramètres</h1>
-        <p className="text-sm text-gray-500 mt-0.5">Gérez vos services, utilisateurs et la sécurité de votre compte</p>
+        <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Paramètres</h1>
+        <p className="text-sm text-gray-500 dark:text-slate-400 mt-0.5">Gérez vos services, utilisateurs et la sécurité de votre compte</p>
       </div>
 
       {/* Tabs */}
       <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
-        <div className="flex gap-1 bg-gray-100 p-1 rounded-xl w-fit min-w-max border border-gray-200">
+        <div className="flex gap-1 bg-gray-100 dark:bg-slate-900 p-1 rounded-xl w-fit min-w-max border border-gray-200 dark:border-slate-800">
         {isAdmin && (
           <button
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${tab === "pressing" ? "bg-white text-primary-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 cursor-pointer ${tab === "pressing" ? "bg-white dark:bg-slate-800 text-primary-700 dark:text-primary-300 shadow-sm" : "text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"}`}
             onClick={() => setTab("pressing")}
           >
             <Store className="w-4 h-4" /> Mon Pressing
           </button>
         )}
         <button
-          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${tab === "services" ? "bg-white text-primary-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 cursor-pointer ${tab === "services" ? "bg-white dark:bg-slate-800 text-primary-700 dark:text-primary-300 shadow-sm" : "text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"}`}
           onClick={() => setTab("services")}
         >
           <Package className="w-4 h-4" /> Services & Articles
         </button>
         {isAdmin && (
           <button
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${tab === "users" ? "bg-white text-primary-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 cursor-pointer ${tab === "users" ? "bg-white dark:bg-slate-800 text-primary-700 dark:text-primary-300 shadow-sm" : "text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"}`}
             onClick={() => setTab("users")}
           >
             <Users className="w-4 h-4" /> Utilisateurs
           </button>
         )}
         <button
-          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${tab === "security" ? "bg-white text-primary-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 cursor-pointer ${tab === "security" ? "bg-white dark:bg-slate-800 text-primary-700 dark:text-primary-300 shadow-sm" : "text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"}`}
           onClick={() => setTab("security")}
         >
           <Lock className="w-4 h-4" /> Sécurité
@@ -605,90 +561,32 @@ export default function SettingsPage() {
           ) : (
             <div className="card space-y-5">
               <div>
-                <h2 className="font-semibold text-lg flex items-center gap-2"><Store className="w-5 h-5 text-primary-600" /> Informations du pressing</h2>
-                <p className="text-sm text-gray-500 mt-0.5">Ces informations apparaîtront sur vos reçus et factures</p>
+                <h2 className="font-semibold text-lg text-gray-900 dark:text-white flex items-center gap-2"><Store className="w-5 h-5 text-primary-600 dark:text-primary-400" /> Informations du pressing</h2>
+                <p className="text-sm text-gray-500 dark:text-slate-400 mt-0.5">Ces informations apparaîtront sur vos reçus et factures</p>
               </div>
 
               {tenantError && <p className="text-red-500 text-sm">{tenantError}</p>}
-              {tenantSyncMessage && <p className="text-sky-700 text-sm bg-sky-50 p-3 rounded-lg">{tenantSyncMessage}</p>}
+              {tenantSyncMessage && <p className="text-sky-700 dark:text-sky-300 text-sm bg-sky-50 dark:bg-sky-950/40 p-3 rounded-lg">{tenantSyncMessage}</p>}
               {tenantSuccess && (
-                <div className="flex items-center gap-2 text-green-600 text-sm bg-green-50 p-3 rounded-lg">
+                <div className="flex items-center gap-2 text-green-600 dark:text-emerald-400 text-sm bg-green-50 dark:bg-emerald-950/40 p-3 rounded-lg">
                   <CheckCircle className="w-4 h-4" /> Informations sauvegardées avec succès
                 </div>
               )}
 
               {tenantForm.logoUrl ? (
-                <div className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-gray-50 p-3">
+                <div className="flex items-center gap-3 rounded-2xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 p-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={tenantForm.logoUrl} alt="Logo du pressing" className="h-16 w-16 rounded-2xl object-cover ring-1 ring-gray-200" />
+                  <img src={tenantForm.logoUrl} alt="Logo du pressing" className="h-16 w-16 rounded-2xl object-cover ring-1 ring-gray-200 dark:ring-slate-700" />
                   <div>
-                    <p className="text-sm font-semibold text-gray-900">Aperçu du logo</p>
-                    <p className="text-xs text-gray-500">Ce logo sera affiché dans l&apos;application et sur les reçus PDF.</p>
+                    <p className="text-sm font-semibold text-gray-900 dark:text-white">Aperçu du logo</p>
+                    <p className="text-xs text-gray-500 dark:text-slate-400">Ce logo sera affiché dans l&apos;application et sur les reçus PDF.</p>
                   </div>
                 </div>
               ) : null}
 
-              {/* Public Storefront Link Card */}
-              {tenant?.id && (
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-teal-50 to-cyan-50 border border-teal-200 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-teal-800 font-bold text-sm">
-                      <Sparkles className="w-4 h-4 text-teal-600" />
-                      <span>Votre Vitrine &amp; Simulateur de Prix Public</span>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-200/60 text-teal-900">
-                      En direct
-                    </span>
-                  </div>
-                  <p className="text-xs text-teal-900/80 leading-relaxed">
-                    Partagez ce lien sur votre statut WhatsApp, Instagram ou Google Maps. Vos clients peuvent estimer le coût de leur linge et vous envoyer une demande de collecte en 1 clic.
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      readOnly
-                      value={typeof window !== "undefined" ? `${window.location.origin}/p/${tenant.id}` : `/p/${tenant.id}`}
-                      className="w-full text-xs font-mono bg-white px-3 py-2 rounded-xl border border-teal-200 text-teal-900 select-all"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (typeof window !== "undefined") {
-                          navigator.clipboard.writeText(`${window.location.origin}/p/${tenant.id}`);
-                          setCopiedStorefront(true);
-                          setTimeout(() => setCopiedStorefront(false), 2500);
-                        }
-                      }}
-                      className="px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shrink-0 flex items-center gap-1 transition-colors cursor-pointer"
-                    >
-                      {copiedStorefront ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Copié</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Copier</span>
-                        </>
-                      )}
-                    </button>
-                    <a
-                      href={`/p/${tenant.id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-2 rounded-xl bg-white border border-teal-200 text-teal-700 hover:bg-teal-50 shrink-0"
-                      title="Ouvrir la vitrine"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                    </a>
-                  </div>
-                </div>
-              )}
-
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Nom du pressing *</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Nom du pressing *</label>
                   <input
                     className="input-field"
                     value={tenantForm.name}
@@ -697,7 +595,7 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Adresse</label>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Adresse</label>
                   <input
                     className="input-field"
                     value={tenantForm.address}
@@ -706,10 +604,10 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">
                     Logo du pressing
                   </label>
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-2xl border border-gray-200 bg-white shadow-xs">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 shadow-xs">
                     {/* Visual Preview / Avatar */}
                     <div className="relative group shrink-0">
                       {tenantForm.logoUrl ? (
@@ -717,7 +615,7 @@ export default function SettingsPage() {
                           <img
                             src={tenantForm.logoUrl}
                             alt="Logo pressing"
-                            className="w-16 h-16 rounded-2xl object-cover border border-gray-200 shadow-sm bg-white"
+                            className="w-16 h-16 rounded-2xl object-cover border border-gray-200 dark:border-slate-700 shadow-sm bg-white"
                           />
                           <button
                             type="button"
@@ -756,31 +654,31 @@ export default function SettingsPage() {
                           <button
                             type="button"
                             onClick={() => setTenantForm({ ...tenantForm, logoUrl: "" })}
-                            className="px-3 py-2 rounded-xl border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs font-medium transition-colors cursor-pointer"
+                            className="px-3 py-2 rounded-xl border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer"
                           >
                             Retirer le logo
                           </button>
                         )}
                       </div>
-                      <p className="text-xs text-gray-500">
-                        Choisissez une photo ou le logo de votre pressing depuis votre téléphone ou ordinateur. Il sera automatiquement optimisé et affiché sur votre vitrine en ligne et vos reçus clients.
+                      <p className="text-xs text-gray-500 dark:text-slate-400">
+                        Choisissez une photo ou le logo de votre pressing depuis votre téléphone ou ordinateur. Il sera automatiquement optimisé et affiché sur vos reçus clients.
                       </p>
                     </div>
                   </div>
                 </div>
-                <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 space-y-4">
+                <div className="rounded-2xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 p-4 space-y-4">
                   <div>
-                    <p className="text-sm font-semibold text-gray-900">Identité visuelle du reçu & vitrine</p>
-                    <p className="text-xs text-gray-500 mt-1">Choisissez une couleur forte et une teinte claire pour personnaliser vos reçus et votre vitrine client sans changer leur format.</p>
+                    <p className="text-sm font-semibold text-gray-900 dark:text-white">Identité visuelle des reçus</p>
+                    <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">Choisissez une couleur forte et une teinte claire pour personnaliser vos reçus clients sans changer leur format.</p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Couleur principale</label>
+                      <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Couleur principale</label>
                       <div className="flex items-center gap-3">
                         <input
                           type="color"
-                          className="h-11 w-14 rounded-xl border border-gray-200 bg-white p-1"
+                          className="h-11 w-14 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-1"
                           value={tenantForm.brandPrimaryColor}
                           onChange={(e) => setTenantForm({ ...tenantForm, brandPrimaryColor: e.target.value })}
                         />
@@ -793,11 +691,11 @@ export default function SettingsPage() {
                       </div>
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Teinte secondaire</label>
+                      <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Teinte secondaire</label>
                       <div className="flex items-center gap-3">
                         <input
                           type="color"
-                          className="h-11 w-14 rounded-xl border border-gray-200 bg-white p-1"
+                          className="h-11 w-14 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-1"
                           value={tenantForm.brandAccentColor}
                           onChange={(e) => setTenantForm({ ...tenantForm, brandAccentColor: e.target.value })}
                         />
@@ -811,7 +709,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden shadow-xs">
+                  <div className="rounded-2xl border border-gray-200 dark:border-slate-700 bg-white overflow-hidden shadow-xs">
                     <div className="h-3" style={{ backgroundColor: tenantForm.brandPrimaryColor }} />
                     <div className="p-4" style={{ backgroundColor: tenantForm.brandAccentColor }}>
                       <div className="flex items-center gap-3">
@@ -832,14 +730,14 @@ export default function SettingsPage() {
                         <div>
                           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">Aperçu direct de la marque</p>
                           <p className="text-base font-bold text-gray-900">{tenantForm.name || "Votre pressing"}</p>
-                          <p className="text-xs text-gray-600">Reçus, vitrine en ligne et simulateur afficheront ces couleurs et votre logo.</p>
+                          <p className="text-xs text-gray-600">Vos reçus PDF et pages de suivi afficheront ces couleurs et votre logo.</p>
                         </div>
                       </div>
                     </div>
                   </div>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
                     <span className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5" /> Téléphone</span>
                   </label>
                   <input
@@ -850,37 +748,112 @@ export default function SettingsPage() {
                   />
                 </div>
 
-                <div className="border-t pt-4">
-                  <h3 className="font-medium text-sm text-gray-900 mb-3 flex items-center gap-2"><Smartphone className="w-4 h-4 text-orange-500" /> Paiement mobile & Wave Business</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        <span className="flex items-center gap-1.5">
-                          <span className="inline-block w-3 h-3 rounded-full bg-[#1DA1F2]"></span> Numéro Wave ou Lien Wave Business
+                <div className="border-t border-gray-200 dark:border-slate-800 pt-4 space-y-4">
+                  <div className="rounded-2xl border border-[#1DA1F2]/25 dark:border-sky-800/60 bg-sky-50/40 dark:bg-sky-950/30 p-4 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-semibold text-sm text-gray-900 dark:text-white flex items-center gap-2">
+                          <Smartphone className="w-4 h-4 text-[#1DA1F2]" />
+                          Configuration des paiements Wave
+                        </h3>
+                        <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                          Chaque pressing encaisse ses clients exclusivement sur son propre compte Wave Business.
+                        </p>
+                      </div>
+                      {normalizedWaveLink ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle className="w-3.5 h-3.5" />
+                          Actif (paiement direct sur votre compte)
                         </span>
-                      </label>
-                      <input
-                        className="input-field"
-                        value={tenantForm.waveNumber}
-                        onChange={(e) => setTenantForm({ ...tenantForm, waveNumber: e.target.value })}
-                        placeholder="78 000 00 00 ou https://pay.wave.com/m/..."
-                      />
-                      <p className="mt-1 text-[11px] text-gray-500">
-                        Indiquez votre numéro Wave ou collez votre lien marchand Wave Business (<code className="text-[#0c85d0]">pay.wave.com</code>).
-                      </p>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                          <AlertCircle className="w-3.5 h-3.5" />
+                          Non configuré
+                        </span>
+                      )}
                     </div>
+
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        <span className="flex items-center gap-1.5">
-                          <span className="inline-block w-3 h-3 rounded-full bg-orange-500"></span> Orange Money
-                        </span>
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-sm font-medium text-gray-700 dark:text-slate-300">
+                          <span className="flex items-center gap-1.5">
+                            <span className="inline-block w-3 h-3 rounded-full bg-[#1DA1F2]"></span>
+                            Lien de paiement Wave (Wave Business)
+                          </span>
+                        </label>
+                        {normalizedWaveLink && (
+                          <a
+                            href={normalizedWaveLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0c85d0] dark:text-sky-400 hover:underline"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            Vérifier mon lien Wave
+                          </a>
+                        )}
+                      </div>
                       <input
-                        className="input-field"
-                        value={tenantForm.omNumber}
-                        onChange={(e) => setTenantForm({ ...tenantForm, omNumber: e.target.value })}
-                        placeholder="77 000 00 00"
+                        type="url"
+                        className={`input-field ${waveLinkError ? "border-red-400 focus:border-red-500" : ""}`}
+                        value={tenantForm.wavePaymentLink}
+                        onChange={(e) => setTenantForm({ ...tenantForm, wavePaymentLink: e.target.value })}
+                        placeholder="https://pay.wave.com/m/M_sn_.../c/sn/"
                       />
+                      {waveLinkError ? (
+                        <p className="mt-1 text-xs text-red-600 dark:text-red-400 font-medium">{waveLinkError}</p>
+                      ) : (
+                        <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">
+                          Collez votre lien marchand personnel Wave Business (<code className="text-[#0c85d0] dark:text-sky-400">https://pay.wave.com/m/...</code>).
+                        </p>
+                      )}
+                      {!hasWaveLinkInput && (
+                        <p className="mt-2 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                          Sans lien Wave configuré, le bouton « Payer avec Wave » sera masqué pour vos clients et le règlement se fera en espèces.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 border-t border-sky-100 dark:border-sky-900/50">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="inline-block w-3 h-3 rounded-full bg-[#1DA1F2]/70"></span>
+                            Numéro de téléphone Wave (optionnel)
+                          </span>
+                        </label>
+                        <input
+                          className={`input-field ${wavePhoneError ? "border-red-400 focus:border-red-500" : ""}`}
+                          value={tenantForm.waveNumber}
+                          onChange={(e) => setTenantForm({ ...tenantForm, waveNumber: e.target.value })}
+                          placeholder="78 000 00 00"
+                        />
+                        {wavePhoneError ? (
+                          <p className="mt-1 text-xs text-red-600 dark:text-red-400 font-medium">{wavePhoneError}</p>
+                        ) : (
+                          <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">
+                            Affiché uniquement à titre informatif sur vos reçus imprimés.
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="inline-block w-3 h-3 rounded-full bg-orange-500"></span>
+                            Orange Money (optionnel)
+                          </span>
+                        </label>
+                        <input
+                          className="input-field"
+                          value={tenantForm.omNumber}
+                          onChange={(e) => setTenantForm({ ...tenantForm, omNumber: e.target.value })}
+                          placeholder="77 000 00 00"
+                        />
+                        <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">
+                          Affiché sur les reçus clients pour le règlement Orange Money.
+                        </p>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -888,7 +861,11 @@ export default function SettingsPage() {
 
               </div>
 
-              <button className="btn-primary" onClick={saveTenant} disabled={tenantSaving || !tenantForm.name}>
+              <button
+                className="btn-primary"
+                onClick={saveTenant}
+                disabled={tenantSaving || !tenantForm.name || Boolean(waveLinkError) || Boolean(wavePhoneError)}
+              >
                 <Save className="w-4 h-4" /> {tenantSaving ? "Sauvegarde..." : "Sauvegarder"}
               </button>
             </div>
@@ -897,122 +874,20 @@ export default function SettingsPage() {
       )}
 
       {/* Services Tab */}
-      {tab === "services" && (
-        <div className="space-y-3">
-          {serviceError && <p className="text-red-500 text-sm bg-red-50 p-3 rounded-lg">{serviceError}</p>}
-
-          {isAdmin && !editingService && (
-            <button className="btn-primary text-xs" onClick={() => { setShowNewService(true); setServiceError(""); }}>
-              <Plus className="w-3.5 h-3.5" /> Nouveau service
-            </button>
-          )}
-
-          {showNewService && (
-            <div className="card space-y-3 border-2 border-primary-200">
-              <h3 className="font-semibold text-sm text-primary-700">Nouveau service</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input placeholder="Nom *" className="input-field" value={newService.name} onChange={(e) => setNewService({ ...newService, name: e.target.value })} />
-                <input type="number" placeholder="Prix (FCFA) *" className="input-field" value={newService.price || ""} onChange={(e) => setNewService({ ...newService, price: parseInt(e.target.value) || 0 })} />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input placeholder="Catégorie" className="input-field" value={newService.category} onChange={(e) => setNewService({ ...newService, category: e.target.value })} />
-                <select className="input-field" value={newService.pricingType} onChange={(e) => setNewService({ ...newService, pricingType: e.target.value })}>
-                  <option value="PER_ITEM">À la pièce</option>
-                  <option value="PER_KG">Au kilo</option>
-                </select>
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={newService.isQuickItem} onChange={(e) => setNewService({ ...newService, isQuickItem: e.target.checked })} />
-                Bouton rapide
-              </label>
-              <div className="flex gap-2">
-                <button className="btn-primary text-xs" onClick={createService} disabled={!newService.name || newService.price <= 0}>Créer</button>
-                <button className="btn-secondary text-xs" onClick={() => setShowNewService(false)}>Annuler</button>
-              </div>
-            </div>
-          )}
-
-          {/* Edit service form */}
-          {editingService && (
-            <div className="card space-y-3 border-2 border-amber-200">
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-sm text-amber-700">Modifier : {editingService.name}</h3>
-                <button onClick={() => setEditingService(null)} className="text-gray-400 hover:text-gray-600"><X className="w-4 h-4" /></button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input placeholder="Nom *" className="input-field" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
-                <input type="number" placeholder="Prix (FCFA) *" className="input-field" value={editForm.price || ""} onChange={(e) => setEditForm({ ...editForm, price: parseInt(e.target.value) || 0 })} />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input placeholder="Catégorie" className="input-field" value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e.target.value })} />
-                <select className="input-field" value={editForm.pricingType} onChange={(e) => setEditForm({ ...editForm, pricingType: e.target.value })}>
-                  <option value="PER_ITEM">À la pièce</option>
-                  <option value="PER_KG">Au kilo</option>
-                </select>
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={editForm.isQuickItem} onChange={(e) => setEditForm({ ...editForm, isQuickItem: e.target.checked })} />
-                Bouton rapide
-              </label>
-              <div className="flex gap-2">
-                <button className="btn-primary text-xs" onClick={updateService} disabled={!editForm.name || editForm.price <= 0}>
-                  <Save className="w-3 h-3" /> Sauvegarder
-                </button>
-                <button className="btn-secondary text-xs" onClick={() => setEditingService(null)}>Annuler</button>
-              </div>
-            </div>
-          )}
-
-          {servicesLoading ? (
-            <div className="flex justify-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" /></div>
-          ) : services.length === 0 ? (
-            <div className="card text-center py-8 text-gray-400">Aucun service configuré</div>
-          ) : (
-            <div className="grid gap-2">
-              {services.map((s) => (
-                <div key={s.id} className={`card flex flex-col sm:flex-row sm:items-center justify-between py-3 gap-2 ${editingService?.id === s.id ? "ring-2 ring-amber-300" : ""}`}>
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <div>
-                      <span className="font-medium">{s.name}</span>
-                      {s.category && <span className="text-xs text-gray-400 ml-2">{s.category}</span>}
-                      <div className="flex items-center gap-1 mt-0.5 sm:mt-0 sm:inline-flex sm:ml-2">
-                        {s.isQuickItem && <span className="badge bg-primary-50 text-primary-700"><Zap className="w-3 h-3" /> Rapide</span>}
-                        {s.pricingType === "PER_KG" && <span className="badge bg-amber-50 text-amber-700"><Weight className="w-3 h-3" /> Au kilo</span>}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="font-semibold">{formatFCFA(s.price)}{s.pricingType === "PER_KG" ? "/kg" : ""}</span>
-                    {isAdmin && (
-                      <div className="flex items-center gap-1">
-                        <button className="text-primary-500 hover:text-primary-700 text-xs flex items-center gap-1" onClick={() => startEditing(s)}>
-                          <Pencil className="w-3 h-3" /> Modifier
-                        </button>
-                        <button className="text-red-400 hover:text-red-600 text-xs flex items-center gap-1" onClick={() => deleteService(s.id)}>
-                          <Trash2 className="w-3 h-3" /> Supprimer
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      {tab === "services" && <SettingsServicesTab isAdmin={isAdmin} />}
 
       {/* Users Tab */}
       {tab === "users" && isAdmin && (
         <div className="space-y-3">
-          {userError && <p className="text-red-500 text-sm bg-red-50 p-3 rounded-lg">{userError}</p>}
+          {userError && <p className="text-red-500 dark:text-red-300 text-sm bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 p-3 rounded-lg">{userError}</p>}
 
           <button className="btn-primary text-xs" onClick={() => { setShowNewUser(true); setUserError(""); }}>
             <Plus className="w-3.5 h-3.5" /> Nouvel utilisateur
           </button>
 
           {showNewUser && (
-            <div className="card space-y-3 border-2 border-primary-200">
-              <h3 className="font-semibold text-sm text-primary-700">Nouvel utilisateur</h3>
+            <div className="card space-y-3 border-2 border-primary-200 dark:border-primary-800/60">
+              <h3 className="font-semibold text-sm text-primary-700 dark:text-primary-300">Nouvel utilisateur</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input placeholder="Nom *" className="input-field" value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} />
                 <input type="email" placeholder="Email *" className="input-field" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} />
@@ -1034,25 +909,25 @@ export default function SettingsPage() {
           {usersLoading ? (
             <div className="flex justify-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" /></div>
           ) : users.length === 0 ? (
-            <div className="card text-center py-8 text-gray-400">Aucun utilisateur</div>
+            <div className="card text-center py-8 text-gray-400 dark:text-slate-500">Aucun utilisateur</div>
           ) : (
             <div className="grid gap-2">
               {users.map((u) => (
                 <div key={u.id} className={`card flex flex-col sm:flex-row sm:items-center justify-between py-3 gap-2 ${!u.active ? "opacity-60" : ""}`}>
                   <div className="flex items-center gap-3">
-                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-sm ${u.active ? "bg-gradient-to-br from-primary-400 to-primary-600" : "bg-gray-400"}`}>
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-sm ${u.active ? "bg-gradient-to-br from-primary-400 to-primary-600" : "bg-gray-400 dark:bg-slate-600"}`}>
                       {u.name.charAt(0).toUpperCase()}
                     </div>
                     <div>
-                      <p className="font-medium">{u.name}</p>
-                      <p className="text-sm text-gray-500">{u.email}</p>
+                      <p className="font-medium text-gray-900 dark:text-white">{u.name}</p>
+                      <p className="text-sm text-gray-500 dark:text-slate-400">{u.email}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
                     {/* Role badge + change */}
                     {u.id !== user?.id ? (
                       <select
-                        className="text-xs border border-gray-200 rounded-lg px-2 py-1 bg-white"
+                        className="text-xs border border-gray-200 dark:border-slate-700 rounded-lg px-2 py-1 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200"
                         value={u.role}
                         onChange={(e) => changeUserRole(u.id, e.target.value)}
                         disabled={userActionLoading === u.id}
@@ -1061,7 +936,7 @@ export default function SettingsPage() {
                         <option value="ADMIN">Admin</option>
                       </select>
                     ) : (
-                      <span className={`badge ${u.role === "ADMIN" || u.role === "SUPER_ADMIN" ? "bg-purple-100 text-purple-700" : "bg-gray-100 text-gray-700"}`}>
+                      <span className={`badge ${u.role === "ADMIN" || u.role === "SUPER_ADMIN" ? "bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300" : "bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300"}`}>
                         {u.role === "SUPER_ADMIN" ? "Super Admin" : u.role}
                       </span>
                     )}
@@ -1069,7 +944,7 @@ export default function SettingsPage() {
                     {/* Toggle active */}
                     {u.id !== user?.id && (
                       <button
-                        className={`text-xs flex items-center gap-1 px-2 py-1 rounded-lg transition-colors ${u.active ? "text-red-500 hover:bg-red-50" : "text-green-600 hover:bg-green-50"}`}
+                        className={`text-xs flex items-center gap-1 px-2 py-1 rounded-lg transition-colors ${u.active ? "text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40" : "text-green-600 dark:text-emerald-400 hover:bg-green-50 dark:hover:bg-emerald-950/40"}`}
                         onClick={() => toggleUserActive(u.id, u.active)}
                         disabled={userActionLoading === u.id}
                       >
@@ -1081,17 +956,17 @@ export default function SettingsPage() {
                     {u.id !== user?.id && (
                       <button
                         type="button"
-                        className="text-xs flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 transition-colors"
+                        className="text-xs flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/60 transition-colors"
                         onClick={() => handleOpenResetModal(u)}
                         title="Réinitialiser le mot de passe"
                       >
-                        <KeyRound className="w-3 h-3 text-amber-600" />
+                        <KeyRound className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                         <span className="hidden sm:inline">Réinitialiser</span> MDP
                       </button>
                     )}
 
-                    {!u.active && <span className="badge bg-red-100 text-red-700">Inactif</span>}
-                    {u.id === user?.id && <span className="badge bg-blue-100 text-blue-700 text-xs">Vous</span>}
+                    {!u.active && <span className="badge bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300">Inactif</span>}
+                    {u.id === user?.id && <span className="badge bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs">Vous</span>}
                   </div>
                 </div>
               ))}
@@ -1103,45 +978,45 @@ export default function SettingsPage() {
       {/* Modal Réinitialiser mot de passe employé (Admin only) */}
       {resetModalUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
-          <div className="card bg-white max-w-md w-full shadow-2xl border border-gray-100 p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+          <div className="card bg-white dark:bg-slate-900 max-w-md w-full shadow-2xl border border-gray-100 dark:border-slate-800 p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 flex items-center justify-center font-bold">
                   <KeyRound className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-gray-900 text-sm sm:text-base">Réinitialiser le mot de passe</h3>
-                  <p className="text-xs text-gray-500">{resetModalUser.name} ({resetModalUser.email})</p>
+                  <h3 className="font-bold text-gray-900 dark:text-white text-sm sm:text-base">Réinitialiser le mot de passe</h3>
+                  <p className="text-xs text-gray-500 dark:text-slate-400">{resetModalUser.name} ({resetModalUser.email})</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setResetModalUser(null)}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg"
+                className="text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200 p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {resetError && (
-              <div className="p-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl">
+              <div className="p-3 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl">
                 {resetError}
               </div>
             )}
 
             {!resetSuccess ? (
               <div className="space-y-4">
-                <p className="text-xs text-gray-600">
+                <p className="text-xs text-gray-600 dark:text-slate-400">
                   Définissez un nouveau mot de passe pour cet employé. Son compte sera également déverrouillé automatiquement s&apos;il était bloqué.
                 </p>
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-medium text-gray-700">Nouveau mot de passe temporaire</label>
+                    <label className="text-xs font-medium text-gray-700 dark:text-slate-300">Nouveau mot de passe temporaire</label>
                     <button
                       type="button"
                       onClick={() => setResetPasswordValue(generateRandomPassword())}
-                      className="text-xs text-primary-600 hover:text-primary-700 font-medium flex items-center gap-1"
+                      className="text-xs text-primary-600 dark:text-primary-400 hover:text-primary-700 font-medium flex items-center gap-1"
                     >
                       <Zap className="w-3 h-3" /> Générer un mot de passe
                     </button>
@@ -1150,7 +1025,7 @@ export default function SettingsPage() {
                     type="text"
                     value={resetPasswordValue}
                     onChange={(e) => setResetPasswordValue(e.target.value)}
-                    className="input-field font-mono text-sm tracking-wide bg-gray-50"
+                    className="input-field font-mono text-sm tracking-wide bg-gray-50 dark:bg-slate-800"
                     placeholder="Ex: Pressi#9248"
                   />
                 </div>
@@ -1175,21 +1050,21 @@ export default function SettingsPage() {
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="p-3 bg-green-50 border border-green-200 rounded-xl text-green-800 text-xs flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 shrink-0 text-green-600" />
+                <div className="p-3 bg-green-50 dark:bg-emerald-950/40 border border-green-200 dark:border-emerald-800/60 rounded-xl text-green-800 dark:text-emerald-300 text-xs flex items-center gap-2">
+                  <CheckCircle className="w-4 h-4 shrink-0 text-green-600 dark:text-emerald-400" />
                   <span>Le mot de passe de <strong>{resetModalUser.name}</strong> a été réinitialisé avec succès !</span>
                 </div>
 
-                <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 space-y-2">
-                  <span className="text-[11px] text-gray-500 uppercase tracking-wider font-semibold">Nouveaux identifiants à transmettre :</span>
-                  <div className="flex items-center justify-between font-mono text-sm bg-white p-2.5 rounded-lg border border-gray-200">
-                    <span className="select-all font-bold text-gray-900">{resetPasswordValue}</span>
+                <div className="p-3 bg-gray-50 dark:bg-slate-800/60 rounded-xl border border-gray-200 dark:border-slate-700 space-y-2">
+                  <span className="text-[11px] text-gray-500 dark:text-slate-400 uppercase tracking-wider font-semibold">Nouveaux identifiants à transmettre :</span>
+                  <div className="flex items-center justify-between font-mono text-sm bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-gray-200 dark:border-slate-700">
+                    <span className="select-all font-bold text-gray-900 dark:text-white">{resetPasswordValue}</span>
                     <button
                       type="button"
                       onClick={() => copyToClipboard(resetPasswordValue)}
-                      className="text-xs flex items-center gap-1 text-primary-600 hover:text-primary-700 px-2 py-1 rounded hover:bg-primary-50"
+                      className="text-xs flex items-center gap-1 text-primary-600 dark:text-primary-400 hover:text-primary-700 px-2 py-1 rounded hover:bg-primary-50 dark:hover:bg-primary-950/50"
                     >
-                      {copiedReset ? <><Check className="w-3.5 h-3.5 text-green-600" /> Copié</> : <><Copy className="w-3.5 h-3.5" /> Copier</>}
+                      {copiedReset ? <><Check className="w-3.5 h-3.5 text-green-600 dark:text-emerald-400" /> Copié</> : <><Copy className="w-3.5 h-3.5" /> Copier</>}
                     </button>
                   </div>
                 </div>
@@ -1226,26 +1101,26 @@ export default function SettingsPage() {
         <div className="max-w-2xl space-y-6">
           <div className="card space-y-6">
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-primary-50 text-primary-600 flex items-center justify-center shrink-0 border border-primary-100">
+              <div className="w-12 h-12 rounded-2xl bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400 flex items-center justify-center shrink-0 border border-primary-100 dark:border-primary-900/60">
                 <Lock className="w-6 h-6" />
               </div>
               <div>
-                <h2 className="text-lg font-bold text-gray-900">Changer mon mot de passe</h2>
-                <p className="text-sm text-gray-500 mt-1">
+                <h2 className="text-lg font-bold text-gray-900 dark:text-white">Changer mon mot de passe</h2>
+                <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
                   Mettez à jour vos identifiants pour sécuriser l&apos;accès à votre compte PressiPro.
                 </p>
               </div>
             </div>
 
             {pwError && (
-              <div className="flex items-center gap-2 p-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl">
+              <div className="flex items-center gap-2 p-3 text-sm text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{pwError}</span>
               </div>
             )}
 
             {pwSuccess && (
-              <div className="flex items-center gap-2 p-3 text-sm text-green-700 bg-green-50 border border-green-200 rounded-xl animate-fade-in">
+              <div className="flex items-center gap-2 p-3 text-sm text-green-700 dark:text-emerald-300 bg-green-50 dark:bg-emerald-950/40 border border-green-200 dark:border-emerald-800/60 rounded-xl animate-fade-in">
                 <CheckCircle className="w-4 h-4 shrink-0" />
                 <span>Votre mot de passe a été modifié avec succès !</span>
               </div>
@@ -1253,7 +1128,7 @@ export default function SettingsPage() {
 
             <form onSubmit={handleChangePassword} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
                   Mot de passe actuel *
                 </label>
                 <div className="relative">
@@ -1268,7 +1143,7 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setShowCurrentPw(!showCurrentPw)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200"
                   >
                     {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -1277,7 +1152,7 @@ export default function SettingsPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
                     Nouveau mot de passe *
                   </label>
                   <div className="relative">
@@ -1293,16 +1168,16 @@ export default function SettingsPage() {
                     <button
                       type="button"
                       onClick={() => setShowNewPw(!showNewPw)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200"
                     >
                       {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
-                  <p className="text-[11px] text-gray-500 mt-1">Min. 10 caractères (majuscule, minuscule, chiffre et caractère spécial)</p>
+                  <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-1">Min. 10 caractères (majuscule, minuscule, chiffre et caractère spécial)</p>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
                     Confirmer le nouveau mot de passe *
                   </label>
                   <input
@@ -1315,7 +1190,7 @@ export default function SettingsPage() {
                     onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
                   />
                   {pwForm.confirmPassword && pwForm.newPassword !== pwForm.confirmPassword && (
-                    <p className="text-[11px] text-red-500 mt-1">Les mots de passe ne correspondent pas</p>
+                    <p className="text-[11px] text-red-500 dark:text-red-400 mt-1">Les mots de passe ne correspondent pas</p>
                   )}
                 </div>
               </div>
@@ -1343,24 +1218,24 @@ export default function SettingsPage() {
           </div>
 
           {/* Account info card */}
-          <div className="card bg-gray-50/70 border border-gray-200/80 space-y-3">
-            <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-primary-600" />
+          <div className="card bg-gray-50/70 dark:bg-slate-900/60 border border-gray-200/80 dark:border-slate-800 space-y-3">
+            <h3 className="text-sm font-semibold text-gray-800 dark:text-slate-200 flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-primary-600 dark:text-primary-400" />
               Informations de session
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-gray-600">
-              <div className="p-2.5 rounded-lg bg-white border border-gray-200">
-                <span className="text-gray-400 block mb-0.5">Utilisateur connecté</span>
-                <span className="font-semibold text-gray-800">{user?.name} ({user?.email})</span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-gray-600 dark:text-slate-400">
+              <div className="p-2.5 rounded-lg bg-white dark:bg-slate-800/80 border border-gray-200 dark:border-slate-700">
+                <span className="text-gray-400 dark:text-slate-500 block mb-0.5">Utilisateur connecté</span>
+                <span className="font-semibold text-gray-800 dark:text-white">{user?.name} ({user?.email})</span>
               </div>
-              <div className="p-2.5 rounded-lg bg-white border border-gray-200">
-                <span className="text-gray-400 block mb-0.5">Rôle & Permissions</span>
-                <span className="font-semibold text-gray-800">
+              <div className="p-2.5 rounded-lg bg-white dark:bg-slate-800/80 border border-gray-200 dark:border-slate-700">
+                <span className="text-gray-400 dark:text-slate-500 block mb-0.5">Rôle & Permissions</span>
+                <span className="font-semibold text-gray-800 dark:text-white">
                   {user?.role === "SUPER_ADMIN" ? "Super Administrateur" : user?.role === "ADMIN" ? "Administrateur Pressing" : "Agent de comptoir"}
                 </span>
               </div>
             </div>
-            <p className="text-[11px] text-gray-500">
+            <p className="text-[11px] text-gray-500 dark:text-slate-400">
               Vos sessions sont chiffrées avec des jetons JWT sécurisés et vos mots de passe sont protégés par un hachage bcrypt conforme aux standards de l&apos;industrie.
             </p>
           </div>

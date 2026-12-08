@@ -4,10 +4,6 @@ import {
   findSubscriptionPayment,
   activateSubscriptionFromWave,
 } from "@/lib/subscription-billing";
-import {
-  resolveOrderForTransaction,
-  recordOnlineOrderPayment,
-} from "@/lib/order-payment-reconcile";
 
 export async function POST(request: NextRequest) {
   try {
@@ -59,30 +55,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ received: true, type: "subscription" }, { status: 200 });
       }
 
-      // 2. Cas Paiement Commande Pressing (PPO-...)
+      // 2. Paiements commandes pressings (PPO-*) : isolés strictement sur le compte Wave de chaque pressing
       if (ref.startsWith("PPO-")) {
-        const order = await resolveOrderForTransaction(ref);
-        if (order) {
-          const amountPaid = Math.round(Number(session.amount) || 0);
-          const waveTxId = session.transaction_id || session.id;
-          await recordOnlineOrderPayment({
-            orderId: order.id,
-            tenantId: order.tenantId,
-            transactionId: ref,
-            amountPaid,
-            method: "WAVE",
-            note: `Paiement en ligne Wave (Réf Wave: ${waveTxId}) - Réf: ${ref}`,
-            auditProvider: "WAVE_WEBHOOK",
-            auditExtra: {
-              waveSessionId: session.id,
-              waveTxId,
-            },
-          });
-        } else {
-          console.warn(`[Wave Webhook] Commande introuvable ou ambiguë pour ref: ${ref}`);
-        }
-
-        return NextResponse.json({ received: true, type: "order" }, { status: 200 });
+        console.warn(
+          `[Wave Webhook] Paiement commande ignoré sur le webhook plateforme (isolation multi-tenant) pour ref: ${ref}`
+        );
+        return NextResponse.json(
+          { received: true, ignored: true, reason: "order_payments_isolated_per_tenant" },
+          { status: 200 }
+        );
       }
     }
 

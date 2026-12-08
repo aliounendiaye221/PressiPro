@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import Link from "next/link";
 import { LogIn, Mail, Lock, Eye, EyeOff, MessageSquare, X, HelpCircle } from "lucide-react";
+import { BrandLogo, BrandWordmark } from "@/components/brand-logo";
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -40,11 +41,9 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-primary-50 to-violet-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 px-4 py-8">
       <div className="w-full max-w-md animate-fade-in">
         <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-gradient-to-br from-primary-500 to-primary-700 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-xl shadow-primary-500/30">
-            <span className="text-white font-bold text-2xl">P</span>
-          </div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-primary-700 to-primary-500 dark:from-primary-400 dark:to-primary-300 bg-clip-text text-transparent">
-            PressiPro
+          <BrandLogo size={64} className="mx-auto mb-4 shadow-xl shadow-cyan-500/20 rounded-2xl" />
+          <h1 className="text-3xl font-extrabold tracking-tight">
+            <BrandWordmark className="text-3xl font-extrabold" />
           </h1>
           <p className="text-gray-500 dark:text-slate-400 mt-2">Gestion de pressing simplifiée</p>
         </div>

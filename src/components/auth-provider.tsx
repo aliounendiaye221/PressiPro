@@ -23,6 +23,7 @@ interface Tenant {
   phone?: string;
   address?: string;
   logoUrl?: string | null;
+  wavePaymentLink?: string | null;
   waveNumber?: string | null;
   omNumber?: string | null;
   brandPrimaryColor?: string | null;

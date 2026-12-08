@@ -16,7 +16,8 @@ model Tenant {
   logoUrl               String?
   brandPrimaryColor     String?
   brandAccentColor      String?
-  waveNumber            String?   // Numéro Wave pour paiement
+  wavePaymentLink       String?   // Lien marchand Wave Business du pressing (https://pay.wave.com/m/...)
+  waveNumber            String?   // Numéro de téléphone Wave optionnel du pressing
   omNumber              String?   // Numéro Orange Money pour paiement
   cinetpaySiteId        String?   // CinetPay Site ID
   cinetpayApiKey        String?   // CinetPay API Key

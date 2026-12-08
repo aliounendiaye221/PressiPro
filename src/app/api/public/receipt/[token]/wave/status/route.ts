@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { verifyReceiptShareToken } from "@/lib/receipt-share";
-import { searchWaveCheckoutSessions, isWaveConfigured } from "@/lib/wave";
 import { verifyOrderTransactionBinding } from "@/lib/cinetpay";
-import { recordOnlineOrderPayment } from "@/lib/order-payment-reconcile";
 import { errorResponse, successResponse, handleApiError } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/client-ip";
@@ -78,49 +76,6 @@ export async function GET(
         paidAmount: order.paidAmount,
         totalAmount: order.totalAmount,
       });
-    }
-
-    if (isWaveConfigured()) {
-      try {
-        const sessions = await searchWaveCheckoutSessions(transactionId);
-        const successfulSession = sessions.find(
-          (s) =>
-            s.payment_status === "succeeded" &&
-            s.client_reference === transactionId &&
-            (!s.currency || s.currency === "XOF")
-        );
-
-        if (successfulSession) {
-          const amountPaid = Math.round(Number(successfulSession.amount) || 0);
-          const waveTxId = successfulSession.transaction_id || successfulSession.id;
-
-          const outcome = await recordOnlineOrderPayment({
-            orderId: order.id,
-            tenantId: order.tenantId,
-            transactionId,
-            amountPaid,
-            method: "WAVE",
-            note: `Paiement en ligne Wave (Réf Wave: ${waveTxId}) - Réf: ${transactionId}`,
-            auditProvider: "WAVE_VERIFICATION",
-            auditExtra: {
-              waveTxId,
-              waveSessionId: successfulSession.id,
-            },
-          });
-
-          if (outcome.status === "CONFLICT_OTHER_ORDER") {
-            return errorResponse("Cette transaction est déjà associée à une autre commande", 409);
-          }
-
-          return successResponse({
-            status: "ACCEPTED",
-            recorded: true,
-            amount: outcome.status === "RECORDED" ? outcome.amountRecorded : amountPaid,
-          });
-        }
-      } catch (err) {
-        console.warn("[Wave Status Check Error]", err);
-      }
     }
 
     return successResponse({

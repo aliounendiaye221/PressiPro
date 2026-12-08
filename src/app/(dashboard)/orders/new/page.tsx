@@ -48,6 +48,7 @@ export default function NewOrderPage() {
   const [promisedAt, setPromisedAt] = useState("");
   const [advanceAmount, setAdvanceAmount] = useState(0);
   const [advanceMethod, setAdvanceMethod] = useState("CASH");
+  const [cashReceived, setCashReceived] = useState(0);
   const [discountAmount, setDiscountAmount] = useState(0);
   const [discountReason, setDiscountReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -629,9 +630,20 @@ export default function NewOrderPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-sm font-medium text-gray-700 mb-1 flex items-center gap-1.5">
-                    <Banknote className="w-3.5 h-3.5" /> Avance (FCFA)
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-sm font-medium text-gray-700 dark:text-slate-300 flex items-center gap-1.5">
+                      <Banknote className="w-3.5 h-3.5" /> Avance (FCFA)
+                    </label>
+                    {total - discountAmount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAdvanceAmount(Math.max(0, total - discountAmount))}
+                        className="text-[11px] font-bold text-primary-600 dark:text-primary-400 hover:underline cursor-pointer"
+                      >
+                        Solder tout
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="number"
                     min={0}
@@ -642,7 +654,7 @@ export default function NewOrderPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
                     Méthode
                   </label>
                   <select
@@ -657,6 +669,74 @@ export default function NewOrderPage() {
                   </select>
                 </div>
               </div>
+
+              {advanceMethod === "CASH" && advanceAmount > 0 && (
+                <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/30 p-3 space-y-2.5 animate-fade-in">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                      <Banknote className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      Calculatrice rendu monnaie
+                    </span>
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {[2000, 5000, 10000].map((bill) => (
+                        <button
+                          key={bill}
+                          type="button"
+                          onClick={() => setCashReceived(bill)}
+                          className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-slate-700 cursor-pointer tabular-nums-fcfa"
+                        >
+                          {bill.toLocaleString("fr-FR")} F
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setCashReceived(advanceAmount)}
+                        className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+                      >
+                        Exact
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+                    <div>
+                      <label className="block text-[11px] font-medium text-emerald-800 dark:text-emerald-300 mb-1">
+                        Montant reçu du client
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder={String(advanceAmount)}
+                        value={cashReceived || ""}
+                        onChange={(e) => setCashReceived(parseInt(e.target.value, 10) || 0)}
+                        className="input-field py-1.5 text-sm bg-white dark:bg-slate-900 tabular-nums-fcfa"
+                      />
+                    </div>
+                    <div className="rounded-lg bg-white dark:bg-slate-900 border border-emerald-200/70 dark:border-slate-700 px-3 py-2 text-right tabular-nums-fcfa">
+                      <span className="text-[10px] uppercase tracking-wider font-bold text-gray-400 dark:text-slate-500 block">
+                        {cashReceived > 0 && cashReceived < advanceAmount
+                          ? "Manque à encaisser"
+                          : "Monnaie à rendre"}
+                      </span>
+                      <span
+                        className={`text-base font-black ${
+                          cashReceived === 0
+                            ? "text-gray-400 dark:text-slate-500"
+                            : cashReceived < advanceAmount
+                              ? "text-red-600 dark:text-red-400"
+                              : "text-emerald-600 dark:text-emerald-400"
+                        }`}
+                      >
+                        {cashReceived === 0
+                          ? "0 F"
+                          : cashReceived < advanceAmount
+                            ? formatFCFA(advanceAmount - cashReceived)
+                            : formatFCFA(cashReceived - advanceAmount)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Submit */}

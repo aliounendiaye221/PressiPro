@@ -6,6 +6,7 @@ export interface ReceiptData {
   tenantAccentColor?: string | null;
   tenantAddress?: string | null;
   tenantPhone?: string | null;
+  tenantWavePaymentLink?: string | null;
   tenantWaveNumber?: string | null;
   tenantOmNumber?: string | null;
 

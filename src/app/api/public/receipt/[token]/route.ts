@@ -10,6 +10,10 @@ import { handleApiError, errorResponse, successResponse } from "@/lib/api-utils"
 import { auditLog } from "@/lib/audit";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/client-ip";
+import {
+  resolveTenantWavePaymentLink,
+  resolveTenantWavePhoneNumber,
+} from "@/lib/wave-tenant";
 
 const MAX_PUBLIC_RECEIPT_REQUESTS_PER_IP = 30;
 const PUBLIC_RECEIPT_WINDOW_MS = 60 * 1000;
@@ -92,6 +96,7 @@ export async function GET(
             logoUrl: true,
             brandPrimaryColor: true,
             brandAccentColor: true,
+            wavePaymentLink: true,
             waveNumber: true,
             omNumber: true,
           },
@@ -107,6 +112,8 @@ export async function GET(
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
     const qrText = `${appUrl}/share/receipt/${token}`;
     const qrDataUrl = await generateQRDataURL(qrText);
+    const tenantWavePaymentLink = resolveTenantWavePaymentLink(order.tenant);
+    const tenantWaveNumber = resolveTenantWavePhoneNumber(order.tenant);
 
     const receiptData = {
       tenantName: order.tenant.name,
@@ -115,7 +122,8 @@ export async function GET(
       tenantAccentColor: order.tenant.brandAccentColor,
       tenantAddress: order.tenant.address,
       tenantPhone: order.tenant.phone,
-      tenantWaveNumber: order.tenant.waveNumber,
+      tenantWavePaymentLink,
+      tenantWaveNumber,
       tenantOmNumber: order.tenant.omNumber,
       orderCode: order.code,
       orderDate: formatDate(order.createdAt.toISOString()),
@@ -181,7 +189,9 @@ export async function GET(
           name: order.tenant.name,
           phone: order.tenant.phone,
           address: order.tenant.address,
-          waveNumber: order.tenant.waveNumber,
+          wavePaymentLink: tenantWavePaymentLink,
+          waveConfigured: Boolean(tenantWavePaymentLink),
+          waveNumber: tenantWaveNumber,
           omNumber: order.tenant.omNumber,
           logoUrl: receiptData.tenantLogoUrl,
           brandPrimaryColor: order.tenant.brandPrimaryColor,
@@ -197,7 +207,8 @@ export async function GET(
         tenantId: order.tenantId,
         tenantName: order.tenant.name,
         tenantPhone: order.tenant.phone,
-        tenantWaveNumber: order.tenant.waveNumber,
+        tenantWavePaymentLink,
+        tenantWaveNumber,
         tenantOmNumber: order.tenant.omNumber,
         customerName: order.customer.name,
       });

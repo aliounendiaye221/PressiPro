@@ -14,10 +14,7 @@ import {
   ArrowRight,
   Sparkles,
   Smartphone,
-  Copy,
   Check,
-  ExternalLink,
-  X,
   ChevronDown,
   ChevronUp,
   MapPin,
@@ -31,6 +28,12 @@ import {
   Share2,
 } from "lucide-react";
 import { normalizePhoneForWhatsApp } from "@/lib/phone";
+import {
+  normalizeWavePaymentLink,
+  resolveTenantWavePaymentLink,
+  resolveTenantWavePhoneNumber,
+  WAVE_UNCONFIGURED_MESSAGE,
+} from "@/lib/wave-tenant";
 
 interface OrderItemMeta {
   name: string;
@@ -51,6 +54,8 @@ interface TenantMeta {
   name: string;
   phone?: string | null;
   address?: string | null;
+  wavePaymentLink?: string | null;
+  waveConfigured?: boolean;
   waveNumber?: string | null;
   omNumber?: string | null;
   logoUrl?: string | null;
@@ -85,6 +90,7 @@ interface ShareMeta {
   // Legacy flat fields for backward compatibility
   tenantName: string;
   tenantPhone?: string | null;
+  tenantWavePaymentLink?: string | null;
   tenantWaveNumber?: string | null;
   tenantOmNumber?: string | null;
   customerName: string;
@@ -155,18 +161,6 @@ export default function ReceiptSharePage() {
   const [waveError, setWaveError] = useState("");
   const [paymentSuccessMsg, setPaymentSuccessMsg] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
-
-  const [directWaveModal, setDirectWaveModal] = useState<{
-    open: boolean;
-    phone: string;
-    amount: number;
-    copied: boolean;
-  }>({
-    open: false,
-    phone: "",
-    amount: 0,
-    copied: false,
-  });
 
   const downloadUrl = useMemo(() => `/api/public/receipt/${token}?download=1`, [token]);
   const inlineUrl = useMemo(() => `/api/public/receipt/${token}`, [token]);
@@ -249,20 +243,28 @@ export default function ReceiptSharePage() {
     };
   }, [loadMeta, searchParams, token]);
 
-  useEffect(() => {
-    if (!directWaveModal.open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setDirectWaveModal((prev) => ({ ...prev, open: false }));
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [directWaveModal.open]);
-
   const tenantName = meta?.tenant?.name || meta?.tenantName || "PressiPro";
   const tenantPhone = meta?.tenant?.phone || meta?.tenantPhone || "";
-  const tenantWave = meta?.tenant?.waveNumber || meta?.tenantWaveNumber || "";
+  const tenantWavePaymentLink = useMemo(
+    () =>
+      resolveTenantWavePaymentLink({
+        wavePaymentLink: meta?.tenant?.wavePaymentLink ?? meta?.tenantWavePaymentLink,
+        waveNumber: meta?.tenant?.waveNumber ?? meta?.tenantWaveNumber,
+      }),
+    [
+      meta?.tenant?.wavePaymentLink,
+      meta?.tenantWavePaymentLink,
+      meta?.tenant?.waveNumber,
+      meta?.tenantWaveNumber,
+    ]
+  );
+  const tenantWavePhone = useMemo(
+    () =>
+      resolveTenantWavePhoneNumber({
+        waveNumber: meta?.tenant?.waveNumber ?? meta?.tenantWaveNumber,
+      }) || "",
+    [meta?.tenant?.waveNumber, meta?.tenantWaveNumber]
+  );
   const tenantAddress = meta?.tenant?.address || "";
   const customerName = meta?.customer?.name || meta?.customerName || "Client";
   const totalItemsCount = useMemo(() => {
@@ -298,6 +300,11 @@ export default function ReceiptSharePage() {
 
   const handleWaveCheckout = async () => {
     if (!meta || targetPaymentAmount <= 0) return;
+    if (!tenantWavePaymentLink) {
+      setWaveError(WAVE_UNCONFIGURED_MESSAGE);
+      return;
+    }
+
     setWaveLoading(true);
     setWaveError("");
 
@@ -311,40 +318,20 @@ export default function ReceiptSharePage() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data?.error || "Impossible d'initier le paiement Wave.");
+        throw new Error(data?.error || WAVE_UNCONFIGURED_MESSAGE);
       }
 
-      if (data?.paymentUrl) {
-        window.location.href = data.paymentUrl;
-        return;
+      const verifiedUrl = normalizeWavePaymentLink(data?.paymentUrl);
+      if (!verifiedUrl) {
+        throw new Error(WAVE_UNCONFIGURED_MESSAGE);
       }
 
-      if (data?.directWaveNumber || tenantWave || tenantPhone) {
-        const phone = (data?.directWaveNumber || tenantWave || tenantPhone || "").replace(/[^0-9+]/g, "");
-        setDirectWaveModal({
-          open: true,
-          phone,
-          amount: data?.amount || targetPaymentAmount,
-          copied: false,
-        });
-        return;
-      }
-
-      throw new Error("Moyen de paiement Wave indisponible actuellement.");
+      window.location.href = verifiedUrl;
     } catch (e) {
       setWaveError(e instanceof Error ? e.message : "Erreur lors de l'accès au guichet Wave");
     } finally {
       setWaveLoading(false);
     }
-  };
-
-  const copyWaveNumber = () => {
-    if (!directWaveModal.phone) return;
-    navigator.clipboard.writeText(directWaveModal.phone);
-    setDirectWaveModal((prev) => ({ ...prev, copied: true }));
-    setTimeout(() => {
-      setDirectWaveModal((prev) => ({ ...prev, copied: false }));
-    }, 2500);
   };
 
   const copyShareLink = () => {
@@ -356,7 +343,7 @@ export default function ReceiptSharePage() {
   // WhatsApp 1-Click shortcuts
   const openWhatsAppPickupNotice = () => {
     if (!meta) return;
-    const target = normalizePhoneForWhatsApp(tenantPhone || tenantWave) || tenantPhone.replace(/[^0-9]/g, "");
+    const target = normalizePhoneForWhatsApp(tenantPhone || tenantWavePhone) || tenantPhone.replace(/[^0-9]/g, "");
     const msg = `Bonjour ${tenantName}, je passe d'ici 15 à 30 minutes récupérer ma commande ${meta.orderCode} (${customerName}). Merci !`;
     const url = target
       ? `https://wa.me/${target}?text=${encodeURIComponent(msg)}`
@@ -366,7 +353,7 @@ export default function ReceiptSharePage() {
 
   const openWhatsAppDeliveryNotice = () => {
     if (!meta) return;
-    const target = normalizePhoneForWhatsApp(tenantPhone || tenantWave) || tenantPhone.replace(/[^0-9]/g, "");
+    const target = normalizePhoneForWhatsApp(tenantPhone || tenantWavePhone) || tenantPhone.replace(/[^0-9]/g, "");
     const msg = `Bonjour ${tenantName}, je souhaite demander une livraison pour ma commande ${meta.orderCode} (${customerName}). Pouvez-vous m'indiquer vos disponibilités ?`;
     const url = target
       ? `https://wa.me/${target}?text=${encodeURIComponent(msg)}`
@@ -379,22 +366,6 @@ export default function ReceiptSharePage() {
     const text = `Bonjour, voici le reçu de suivi de la commande ${meta.orderCode} chez ${tenantName} : ${window.location.href}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
   };
-
-  const notifyPressingWhatsAppAfterDirectWave = () => {
-    if (!meta) return;
-    const target = normalizePhoneForWhatsApp(tenantPhone || tenantWave) || tenantPhone.replace(/[^0-9]/g, "");
-    const msg = `Bonjour ${tenantName}, je viens d'effectuer un paiement Wave de ${formatFCFA(directWaveModal.amount || targetPaymentAmount)} pour ma commande ${meta.orderCode}. Pouvez-vous valider mon reçu svp ?`;
-    const url = target
-      ? `https://wa.me/${target}?text=${encodeURIComponent(msg)}`
-      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-    window.open(url, "_blank");
-  };
-
-  const directWaveE164 = useMemo(() => {
-    if (!directWaveModal.phone) return "";
-    const digits = normalizePhoneForWhatsApp(directWaveModal.phone) || directWaveModal.phone.replace(/[^0-9]/g, "");
-    return digits ? `+${digits}` : "";
-  }, [directWaveModal.phone]);
 
   const primaryColor = meta?.tenant?.brandPrimaryColor || "#0f766e";
   const accentColor = meta?.tenant?.brandAccentColor || "#f0fdfa";
@@ -722,142 +693,154 @@ export default function ReceiptSharePage() {
 
             {/* WAVE DIRECT PAYMENT SECTION (IF UNPAID) */}
             {meta.amountDue > 0 && (
-              <section className="rounded-3xl border-2 border-[#1DA1F2]/30 bg-white p-5 sm:p-6 shadow-xs space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#1DA1F2] to-[#0c85d0] text-white flex items-center justify-center shadow-md shadow-[#1DA1F2]/25">
-                      <Smartphone className="w-5 h-5" />
+              tenantWavePaymentLink ? (
+                <section className="rounded-3xl border-2 border-[#1DA1F2]/30 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#1DA1F2] to-[#0c85d0] text-white flex items-center justify-center shadow-md shadow-[#1DA1F2]/25">
+                        <Smartphone className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h2 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                          Règlement Wave Express
+                          <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                        </h2>
+                        <p className="text-[11px] text-slate-500 font-medium">
+                          Paiement direct vers le compte de {tenantName}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h2 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
-                        Règlement Wave Express
-                        <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                      </h2>
-                      <p className="text-[11px] text-slate-500 font-medium">
-                        Zéro frais • Validation instantanée
-                      </p>
-                    </div>
+
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-50 border border-sky-200 text-[10px] font-bold text-[#1DA1F2]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#1DA1F2] animate-pulse" />
+                      Direct
+                    </span>
                   </div>
 
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-50 border border-sky-200 text-[10px] font-bold text-[#1DA1F2]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#1DA1F2] animate-pulse" />
-                    Direct
-                  </span>
-                </div>
+                  {/* PAYMENT AMOUNT CHOICE (FULL VS CUSTOM DEPOSIT) */}
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentMode("FULL");
+                        setCustomAmount("");
+                      }}
+                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                        paymentMode === "FULL"
+                          ? "bg-sky-50/80 border-[#1DA1F2] text-[#0c85d0] shadow-xs"
+                          : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      <span className="text-[10px] uppercase font-bold block opacity-80">Régler la totalité</span>
+                      <span className="font-mono font-black text-sm text-slate-900 mt-0.5 block">
+                        {formatFCFA(meta.amountDue)}
+                      </span>
+                    </button>
 
-                {/* PAYMENT AMOUNT CHOICE (FULL VS CUSTOM DEPOSIT) */}
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPaymentMode("FULL");
-                      setCustomAmount("");
-                    }}
-                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                      paymentMode === "FULL"
-                        ? "bg-sky-50/80 border-[#1DA1F2] text-[#0c85d0] shadow-xs"
-                        : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
-                    }`}
-                  >
-                    <span className="text-[10px] uppercase font-bold block opacity-80">Régler la totalité</span>
-                    <span className="font-mono font-black text-sm text-slate-900 mt-0.5 block">
-                      {formatFCFA(meta.amountDue)}
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentMode("CUSTOM");
+                        if (!customAmount) setCustomAmount(Math.min(2000, meta.amountDue));
+                      }}
+                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                        paymentMode === "CUSTOM"
+                          ? "bg-sky-50/80 border-[#1DA1F2] text-[#0c85d0] shadow-xs"
+                          : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      <span className="text-[10px] uppercase font-bold block opacity-80">Verser un acompte</span>
+                      <span className="font-bold text-sm text-slate-900 mt-0.5 block truncate">
+                        {typeof customAmount === "number" && customAmount > 0 ? formatFCFA(customAmount) : "Montant libre"}
+                      </span>
+                    </button>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPaymentMode("CUSTOM");
-                      if (!customAmount) setCustomAmount(Math.min(2000, meta.amountDue));
-                    }}
-                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                      paymentMode === "CUSTOM"
-                        ? "bg-sky-50/80 border-[#1DA1F2] text-[#0c85d0] shadow-xs"
-                        : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
-                    }`}
-                  >
-                    <span className="text-[10px] uppercase font-bold block opacity-80">Verser un acompte</span>
-                    <span className="font-bold text-sm text-slate-900 mt-0.5 block truncate">
-                      {typeof customAmount === "number" && customAmount > 0 ? formatFCFA(customAmount) : "Montant libre"}
-                    </span>
-                  </button>
-                </div>
-
-                {paymentMode === "CUSTOM" && (
-                  <div className="space-y-2 p-3 rounded-2xl bg-slate-50 border border-slate-200 animate-fade-in">
-                    <label className="text-[11px] font-medium text-slate-700 block">
-                      Montant de l&apos;acompte à verser (FCFA) :
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="number"
-                        min={100}
-                        max={meta.amountDue}
-                        value={customAmount}
-                        onChange={(e) => {
-                          const val = e.target.value === "" ? "" : Number(e.target.value);
-                          setCustomAmount(val);
-                        }}
-                        placeholder={`Max: ${meta.amountDue}`}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-900 font-mono text-sm focus:outline-hidden focus:border-[#1DA1F2]"
-                      />
-                    </div>
-                    {/* Quick shortcuts */}
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {[1000, 2000, 5000].filter((v) => v < meta.amountDue).map((v) => (
+                  {paymentMode === "CUSTOM" && (
+                    <div className="space-y-2 p-3 rounded-2xl bg-slate-50 border border-slate-200 animate-fade-in">
+                      <label className="text-[11px] font-medium text-slate-700 block">
+                        Montant de l&apos;acompte à verser (FCFA) :
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min={100}
+                          max={meta.amountDue}
+                          value={customAmount}
+                          onChange={(e) => {
+                            const val = e.target.value === "" ? "" : Number(e.target.value);
+                            setCustomAmount(val);
+                          }}
+                          placeholder={`Max: ${meta.amountDue}`}
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-900 font-mono text-sm focus:outline-hidden focus:border-[#1DA1F2]"
+                        />
+                      </div>
+                      {/* Quick shortcuts */}
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {[1000, 2000, 5000].filter((v) => v < meta.amountDue).map((v) => (
+                          <button
+                            key={v}
+                            type="button"
+                            onClick={() => setCustomAmount(v)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-200/80 hover:bg-slate-300 text-[11px] font-mono font-semibold text-slate-700 transition-colors"
+                          >
+                            +{formatFCFA(v)}
+                          </button>
+                        ))}
                         <button
-                          key={v}
                           type="button"
-                          onClick={() => setCustomAmount(v)}
-                          className="px-2.5 py-1 rounded-lg bg-slate-200/80 hover:bg-slate-300 text-[11px] font-mono font-semibold text-slate-700 transition-colors"
+                          onClick={() => setCustomAmount(meta.amountDue)}
+                          className="px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-[11px] font-mono font-bold text-[#0c85d0] transition-colors"
                         >
-                          +{formatFCFA(v)}
+                          Solde ({formatFCFA(meta.amountDue)})
                         </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => setCustomAmount(meta.amountDue)}
-                        className="px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-[11px] font-mono font-bold text-[#0c85d0] transition-colors"
-                      >
-                        Solde ({formatFCFA(meta.amountDue)})
-                      </button>
+                      </div>
                     </div>
-                  </div>
-                )}
-
-                {waveError && (
-                  <div className="rounded-xl bg-red-50 border border-red-200 p-2.5 text-xs text-red-700 flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
-                    <span>{waveError}</span>
-                  </div>
-                )}
-
-                {/* MAIN WAVE TRIGGER BUTTON */}
-                <button
-                  type="button"
-                  onClick={handleWaveCheckout}
-                  disabled={waveLoading || targetPaymentAmount <= 0}
-                  className="w-full flex items-center justify-center gap-2.5 rounded-2xl bg-[#1DA1F2] hover:bg-[#0c85d0] text-white font-black py-4 px-4 text-sm shadow-md shadow-[#1DA1F2]/25 transition-all duration-200 active:scale-[0.98] disabled:opacity-60 cursor-pointer"
-                >
-                  {waveLoading ? (
-                    <>
-                      <LoaderCircle className="h-4 w-4 animate-spin" />
-                      Connexion à Wave en cours...
-                    </>
-                  ) : (
-                    <>
-                      <Zap className="h-4 w-4 fill-white" />
-                      Payer {formatFCFA(targetPaymentAmount)} avec Wave
-                      <ArrowRight className="h-4 w-4 ml-0.5" />
-                    </>
                   )}
-                </button>
 
-                <p className="text-[10px] text-center text-slate-500">
-                  Ouverture automatique de votre application Wave • Sécurisé par Wave Sénégal
-                </p>
-              </section>
+                  {waveError && (
+                    <div className="rounded-xl bg-red-50 border border-red-200 p-2.5 text-xs text-red-700 flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
+                      <span>{waveError}</span>
+                    </div>
+                  )}
+
+                  {/* MAIN WAVE TRIGGER BUTTON */}
+                  <button
+                    type="button"
+                    onClick={handleWaveCheckout}
+                    disabled={waveLoading || targetPaymentAmount <= 0}
+                    className="w-full flex items-center justify-center gap-2.5 rounded-2xl bg-[#1DA1F2] hover:bg-[#0c85d0] text-white font-black py-4 px-4 text-sm shadow-md shadow-[#1DA1F2]/25 transition-all duration-200 active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+                  >
+                    {waveLoading ? (
+                      <>
+                        <LoaderCircle className="h-4 w-4 animate-spin" />
+                        Connexion à Wave en cours...
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="h-4 w-4 fill-white" />
+                        Payer {formatFCFA(targetPaymentAmount)} avec Wave
+                        <ArrowRight className="h-4 w-4 ml-0.5" />
+                      </>
+                    )}
+                  </button>
+
+                  <p className="text-[10px] text-center text-slate-500">
+                    Ouverture automatique de votre application Wave • Encaissement direct par {tenantName}
+                  </p>
+                </section>
+              ) : (
+                <section className="rounded-3xl border border-amber-200 bg-amber-50/80 p-5 shadow-xs flex items-start gap-3 text-amber-900">
+                  <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <h2 className="text-sm font-bold text-amber-950">Règlement au comptoir ou à la livraison</h2>
+                    <p className="text-xs leading-relaxed text-amber-900">
+                      {WAVE_UNCONFIGURED_MESSAGE}
+                    </p>
+                  </div>
+                </section>
+              )
             )}
 
             {/* FAST ACTIONS & CONTACT PRESSING */}
@@ -905,32 +888,6 @@ export default function ReceiptSharePage() {
                 </button>
               </div>
 
-              {/* ESTIMATE / SIMULATOR LINK */}
-              {(meta.tenant?.id || meta.tenantId) && (
-                <a
-                  href={`/p/${meta.tenant?.id || meta.tenantId}`}
-                  style={{ borderColor: `${primaryColor}40`, backgroundColor: `${primaryColor}08` }}
-                  className="flex w-full items-center justify-between p-3.5 rounded-2xl border transition-all group hover:shadow-xs"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      style={{ backgroundColor: `${primaryColor}20`, color: primaryColor }}
-                      className="p-2 rounded-xl"
-                    >
-                      <Sparkles className="w-4 h-4" />
-                    </div>
-                    <div className="text-left">
-                      <p className="text-xs font-bold text-slate-900">Estimer mon prochain linge</p>
-                      <p className="text-[11px] text-slate-500">Consulter tous les tarifs de {tenantName}</p>
-                    </div>
-                  </div>
-                  <ArrowRight
-                    style={{ color: primaryColor }}
-                    className="w-4 h-4 group-hover:translate-x-0.5 transition-transform"
-                  />
-                </a>
-              )}
-
               {/* PDF ACTIONS */}
               <div className="pt-2 border-t border-slate-100 flex gap-2">
                 <a
@@ -976,89 +933,6 @@ export default function ReceiptSharePage() {
           </>
         )}
       </div>
-
-      {/* MODAL ENVOI DIRECT WAVE */}
-      {directWaveModal.open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="direct-wave-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fade-in"
-        >
-          <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 border border-slate-200 text-slate-900">
-            <div className="flex items-center justify-between border-b pb-3 border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-[#1DA1F2]/10 text-[#1DA1F2]">
-                  <Smartphone className="w-5 h-5" />
-                </div>
-                <h3 id="direct-wave-modal-title" className="font-bold text-sm text-slate-900">
-                  Paiement Wave Direct
-                </h3>
-              </div>
-              <button
-                type="button"
-                aria-label="Fermer"
-                onClick={() => setDirectWaveModal((prev) => ({ ...prev, open: false }))}
-                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Ouvrez votre application Wave et envoyez{" "}
-              <strong className="text-slate-900 font-mono">{formatFCFA(directWaveModal.amount)}</strong> au numéro suivant :
-            </p>
-
-            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-slate-500 uppercase font-semibold block">Numéro Wave Pressing</span>
-                <span className="text-base font-mono font-black text-slate-900">{directWaveModal.phone}</span>
-              </div>
-              <button
-                type="button"
-                onClick={copyWaveNumber}
-                className="px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-xs font-semibold text-slate-700 flex items-center gap-1 hover:bg-slate-50 cursor-pointer shadow-xs"
-              >
-                {directWaveModal.copied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    <span className="text-emerald-600">Copié</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copier</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            <div className="space-y-2 pt-1">
-              {directWaveE164 && (
-                <a
-                  href={`https://wave.com/send?phone=${encodeURIComponent(directWaveE164)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-[#1DA1F2] hover:bg-[#0c85d0] text-white font-bold text-xs shadow-md shadow-[#1DA1F2]/25 transition-all"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  Ouvrir l&apos;application Wave
-                </a>
-              )}
-
-              <button
-                type="button"
-                onClick={notifyPressingWhatsAppAfterDirectWave}
-                className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
-              >
-                <MessageCircle className="w-4 h-4" />
-                Confirmer mon paiement sur WhatsApp
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </main>
   );
 }

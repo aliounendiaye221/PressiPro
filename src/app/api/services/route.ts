@@ -5,12 +5,21 @@ import { requireAdmin } from "@/lib/rbac";
 import { serviceSchema } from "@/lib/validators";
 import { handleApiError, successResponse, errorResponse } from "@/lib/api-utils";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await requireTenantSession();
+    const includeInactive =
+      new URL(request.url).searchParams.get("includeInactive") === "1" &&
+      (session.role === "ADMIN" || session.role === "SUPER_ADMIN");
+
     const services = await prisma.service.findMany({
-      where: { tenantId: session.tenantId, active: true },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      where: {
+        tenantId: session.tenantId,
+        ...(includeInactive ? {} : { active: true }),
+      },
+      orderBy: includeInactive
+        ? [{ active: "desc" }, { sortOrder: "asc" }, { name: "asc" }]
+        : [{ sortOrder: "asc" }, { name: "asc" }],
     });
     return successResponse(services);
   } catch (error) {

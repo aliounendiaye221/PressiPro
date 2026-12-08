@@ -1,6 +1,9 @@
+import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireTenantSession } from "@/lib/tenant";
 import { handleApiError, successResponse } from "@/lib/api-utils";
+
+type DashboardPeriod = "day" | "7d" | "30d" | "month";
 
 function computeGrowth(current: number, previous: number): number | null {
   if (previous === 0) {
@@ -9,12 +12,17 @@ function computeGrowth(current: number, previous: number): number | null {
   return Math.round(((current - previous) / previous) * 100);
 }
 
-export async function GET() {
+export async function GET(request?: NextRequest) {
   try {
     const session = await requireTenantSession();
     const tenantId = session.tenantId;
     const isAdmin = session.role === "ADMIN" || session.role === "SUPER_ADMIN";
     const now = new Date();
+
+    const rawPeriod = request?.nextUrl?.searchParams?.get("period");
+    const hasExplicitPeriod =
+      rawPeriod === "day" || rawPeriod === "7d" || rawPeriod === "30d" || rawPeriod === "month";
+    const period: DashboardPeriod = hasExplicitPeriod ? rawPeriod : "month";
 
     // Date ranges
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -22,6 +30,21 @@ export async function GET() {
     const startOfWeek = new Date(startOfDay);
     startOfWeek.setDate(startOfWeek.getDate() - dayOfWeek);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const startOf7d = new Date(startOfDay);
+    startOf7d.setDate(startOf7d.getDate() - 6);
+    const startOf30d = new Date(startOfDay);
+    startOf30d.setDate(startOf30d.getDate() - 29);
+
+    const periodStart =
+      period === "day"
+        ? startOfDay
+        : period === "7d"
+          ? startOf7d
+          : period === "30d"
+            ? startOf30d
+            : startOfMonth;
+    const paymentsMethodStart = hasExplicitPeriod ? periodStart : startOfDay;
 
     const endOfDay = new Date(startOfDay);
     endOfDay.setDate(endOfDay.getDate() + 1);
@@ -110,14 +133,14 @@ export async function GET() {
         where: { tenantId, createdAt: { gte: startOfMonth }, deletedAt: null },
       }),
 
-      // Agrégation SQL groupBy au lieu de charger tous les OrderItem du mois en mémoire
+      // Agrégation SQL groupBy au lieu de charger tous les OrderItem en mémoire
       isAdmin
         ? prisma.orderItem.groupBy({
             by: ["name"],
             where: {
               order: {
                 tenantId,
-                createdAt: { gte: startOfMonth },
+                createdAt: { gte: periodStart },
                 deletedAt: null,
               },
             },
@@ -162,7 +185,7 @@ export async function GET() {
 
       prisma.payment.groupBy({
         by: ["method"],
-        where: { tenantId, createdAt: { gte: startOfDay }, order: activeOrderFilter },
+        where: { tenantId, createdAt: { gte: paymentsMethodStart }, order: activeOrderFilter },
         _sum: { amount: true },
         _count: true,
       }),
@@ -192,6 +215,8 @@ export async function GET() {
           code: true,
           promisedAt: true,
           status: true,
+          totalAmount: true,
+          paidAmount: true,
           customer: { select: { name: true, phone: true } },
         },
         take: 5,
@@ -210,6 +235,8 @@ export async function GET() {
           code: true,
           promisedAt: true,
           status: true,
+          totalAmount: true,
+          paidAmount: true,
           customer: { select: { name: true, phone: true } },
         },
         take: 5,
@@ -308,6 +335,7 @@ export async function GET() {
     const margin = monthRevenue > 0 ? Math.round((netProfit / monthRevenue) * 100) : 0;
 
     return successResponse({
+      activePeriod: period,
       revenue: {
         day: currentDayRevenue,
         week: currentWeekRevenue,

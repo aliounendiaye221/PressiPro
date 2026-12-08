@@ -468,7 +468,7 @@ export function DashboardOnboarding({
         >
           <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-100 dark:border-slate-800 space-y-5 text-gray-900 dark:text-white animate-scale-up">
             <div className="flex items-start justify-between gap-3">
-              <BrandLogo size={48} className="rounded-2xl shadow-lg shadow-cyan-500/20" />
+              <BrandLogo size={48} className="rounded-2xl shadow-lg shadow-primary-600/25" />
               <button
                 type="button"
                 onClick={closeWelcomeModal}

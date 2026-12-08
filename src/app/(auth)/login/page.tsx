@@ -41,7 +41,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-primary-50 to-violet-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 px-4 py-8">
       <div className="w-full max-w-md animate-fade-in">
         <div className="text-center mb-8">
-          <BrandLogo size={64} className="mx-auto mb-4 shadow-xl shadow-cyan-500/20 rounded-2xl" />
+          <BrandLogo size={64} className="mx-auto mb-4 shadow-xl shadow-primary-600/25 rounded-2xl" />
           <h1 className="text-3xl font-extrabold tracking-tight">
             <BrandWordmark className="text-3xl font-extrabold" />
           </h1>

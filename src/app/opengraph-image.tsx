@@ -16,7 +16,7 @@ export default function OgImage() {
           justifyContent: "center",
           width: "100%",
           height: "100%",
-          background: "linear-gradient(135deg, #0f172a 0%, #0c4a6e 55%, #06b6d4 100%)",
+          background: "linear-gradient(135deg, #172554 0%, #1d4ed8 55%, #2563eb 100%)",
           fontFamily: "sans-serif",
         }}
       >
@@ -33,8 +33,8 @@ export default function OgImage() {
               width: "76px",
               height: "76px",
               borderRadius: "20px",
-              background: "linear-gradient(135deg, #08203E 0%, #0369A1 52%, #22D3EE 100%)",
-              border: "2px solid rgba(255,255,255,0.22)",
+              background: "linear-gradient(135deg, #1E3A8A 0%, #2563EB 52%, #3B82F6 100%)",
+              border: "2px solid rgba(255,255,255,0.28)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -77,7 +77,7 @@ export default function OgImage() {
               <circle cx="32" cy="44.2" r="1.9" fill="#FFFFFF" />
               <path
                 d="M48.5 18.5L50.1 22.4L54 24L50.1 25.6L48.5 29.5L46.9 25.6L43 24L46.9 22.4L48.5 18.5Z"
-                fill="#38BDF8"
+                fill="#FFFFFF"
               />
             </svg>
           </div>
@@ -89,7 +89,7 @@ export default function OgImage() {
             }}
           >
             <span style={{ color: "#ffffff" }}>Pressi</span>
-            <span style={{ color: "#22D3EE" }}>Pro</span>
+            <span style={{ color: "#93C5FD" }}>Pro</span>
           </span>
         </div>
         <div

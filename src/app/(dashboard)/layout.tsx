@@ -96,7 +96,7 @@ function Sidebar({ mobileOpen, setMobileOpen }: SidebarProps) {
                 className="w-10 h-10 rounded-xl object-cover shadow-md ring-1 ring-gray-200/80 dark:ring-slate-700"
               />
             ) : (
-              <BrandLogo size={40} className="rounded-xl shadow-lg shadow-cyan-500/20" />
+              <BrandLogo size={40} className="rounded-xl shadow-lg shadow-primary-600/25" />
             )}
             <div className="min-w-0">
               <h1 className="truncate">

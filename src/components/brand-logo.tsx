@@ -28,9 +28,9 @@ export function BrandLogo({ size = 36, className = "" }: BrandLogoProps) {
     >
       <defs>
         <linearGradient id={bgId} x1="8" y1="58" x2="58" y2="6" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#08203E" />
-          <stop offset="52%" stopColor="#0369A1" />
-          <stop offset="100%" stopColor="#22D3EE" />
+          <stop offset="0%" stopColor="#1E3A8A" />
+          <stop offset="52%" stopColor="#2563EB" />
+          <stop offset="100%" stopColor="#3B82F6" />
         </linearGradient>
       </defs>
       <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${bgId})`} />
@@ -83,23 +83,23 @@ export function BrandLogo({ size = 36, className = "" }: BrandLogoProps) {
       />
       {/* Bouton central */}
       <circle cx="32" cy="44.2" r="1.9" fill="#FFFFFF" />
-      {/* Étincelle cyan de fraîcheur */}
+      {/* Étincelle blanche de fraîcheur */}
       <path
         d="M48.5 18.5L50.1 22.4L54 24L50.1 25.6L48.5 29.5L46.9 25.6L43 24L46.9 22.4L48.5 18.5Z"
-        fill="#38BDF8"
+        fill="#FFFFFF"
       />
     </svg>
   );
 }
 
 /**
- * Wordmark bicolore officiel : « Pressi » (slate/blanc) + « Pro » (cyan-bleu).
+ * Wordmark bicolore officiel : « Pressi » (slate/blanc) + « Pro » (bleu royal).
  */
 export function BrandWordmark({ className = "text-xl font-extrabold" }: { className?: string }) {
   return (
     <span className={className}>
       <span className="text-slate-900 dark:text-white">Pressi</span>
-      <span className="text-[#0284C7] dark:text-[#22D3EE]">Pro</span>
+      <span className="text-primary-600 dark:text-primary-400">Pro</span>
     </span>
   );
 }

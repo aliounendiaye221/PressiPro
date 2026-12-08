@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="PressiPro">
   <defs>
     <linearGradient id="pp-bg" x1="8" y1="58" x2="58" y2="6" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#08203E"/>
-      <stop offset="52%" stop-color="#0369A1"/>
-      <stop offset="100%" stop-color="#22D3EE"/>
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="52%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
     </linearGradient>
   </defs>
   <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#pp-bg)"/>
@@ -15,5 +15,5 @@
   <path d="M21.4 29.8L29.6 39.2L22.6 47.6L17.8 36.8C17.2 35.4 17.6 33.7 18.7 32.6L21.4 29.8Z" fill="#FFFFFF"/>
   <path d="M42.6 29.8L34.4 39.2L41.4 47.6L46.2 36.8C46.8 35.4 46.4 33.7 45.3 32.6L42.6 29.8Z" fill="#FFFFFF"/>
   <circle cx="32" cy="44.2" r="1.9" fill="#FFFFFF"/>
-  <path d="M48.5 18.5L50.1 22.4L54 24L50.1 25.6L48.5 29.5L46.9 25.6L43 24L46.9 22.4L48.5 18.5Z" fill="#38BDF8"/>
+  <path d="M48.5 18.5L50.1 22.4L54 24L50.1 25.6L48.5 29.5L46.9 25.6L43 24L46.9 22.4L48.5 18.5Z" fill="#FFFFFF"/>
 </svg>

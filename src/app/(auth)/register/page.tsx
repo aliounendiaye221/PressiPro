@@ -96,7 +96,7 @@ export default function RegisterPage() {
       <div className="w-full max-w-lg animate-fade-in space-y-6">
         {/* HEADER */}
         <div className="text-center">
-          <BrandLogo size={64} className="mx-auto mb-3.5 shadow-xl shadow-cyan-500/20 rounded-2xl" />
+          <BrandLogo size={64} className="mx-auto mb-3.5 shadow-xl shadow-primary-600/25 rounded-2xl" />
           <h1 className="text-3xl font-black tracking-tight">
             <BrandWordmark className="text-3xl font-black" />
           </h1>

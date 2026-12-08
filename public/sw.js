@@ -1,4 +1,4 @@
-const CACHE_NAME = "pressipro-v8";
+const CACHE_NAME = "pressipro-v9";
 const OFFLINE_URL = "/offline";
 
 // App shell public uniquement : ne jamais pré-cacher des routes protégées
@@ -8,8 +8,12 @@ const PRECACHE_URLS = [
   "/offline",
   "/login",
   "/register",
+  "/favicon.ico",
   "/favicon.svg",
   "/apple-touch-icon.png",
+  "/app-icon-192.png",
+  "/app-icon-512.png",
+  "/app-icon-maskable-512.png",
   "/icon-192.png",
   "/icon-512.png",
   "/icon-maskable-512.png",
@@ -107,6 +111,28 @@ self.addEventListener("fetch", (event) => {
         .catch(() =>
           caches.match(request).then((cached) => cached || caches.match(OFFLINE_URL))
         )
+    );
+    return;
+  }
+
+  // Manifest & icônes : toujours network-first pour que les mises à jour d'icône soient immédiates
+  if (
+    url.pathname === "/manifest.json" ||
+    url.pathname.startsWith("/favicon") ||
+    url.pathname.startsWith("/apple-touch-icon") ||
+    url.pathname.startsWith("/icon-") ||
+    url.pathname.startsWith("/app-icon-")
+  ) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (isCacheableResponse(response)) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || new Response("", { status: 503 })))
     );
     return;
   }

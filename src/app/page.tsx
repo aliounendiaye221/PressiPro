@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { SUBSCRIPTION_PLANS, PlanKey } from "@/lib/subscription-plans";
 import { AnimatedCounter, LandingNavbar } from "@/components/landing-client";
+import { BrandLogo } from "@/components/brand-logo";
 
 const PROBLEMS = [
   { icon: Clock, title: "Commandes perdues", desc: "Des tickets papier égarés, des vêtements oubliés, des clients furieux. Chaque erreur vous coûte un client fidèle." },
@@ -495,11 +496,12 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid md:grid-cols-2 gap-12">
             <div>
-              <div className="flex items-center gap-2 mb-4">
-                <div className="w-9 h-9 bg-gradient-to-br from-primary-500 to-primary-700 rounded-xl flex items-center justify-center">
-                  <Zap className="w-5 h-5 text-white" />
-                </div>
-                <span className="text-xl font-bold">PressiPro</span>
+              <div className="flex items-center gap-2.5 mb-4">
+                <BrandLogo size={36} className="rounded-xl shadow-lg shadow-primary-600/25" />
+                <span className="text-xl font-extrabold">
+                  <span className="text-white">Pressi</span>
+                  <span className="text-primary-400">Pro</span>
+                </span>
               </div>
               <p className="text-gray-400 leading-relaxed max-w-md">
                 La plateforme SaaS de gestion de pressing conçue au Sénégal, pour le Sénégal. Simplifiez votre travail, augmentez vos revenus.

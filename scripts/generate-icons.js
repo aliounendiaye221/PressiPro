@@ -73,11 +73,38 @@ async function renderPng({ size, mode, glyphScale = 1, outputPath }) {
   );
 }
 
+async function renderFaviconIco(outputPath) {
+  const svg = buildSvg({ mode: "rounded", glyphScale: 1.0 });
+  const pngBuffer = await sharp(Buffer.from(svg), { density: 512 })
+    .resize(48, 48)
+    .png({ compressionLevel: 9 })
+    .toBuffer();
+
+  // Standard 1-image PNG-in-ICO header (6 bytes ICONDIR + 16 bytes ICONDIRENTRY)
+  const header = Buffer.alloc(22);
+  header.writeUInt16LE(0, 0); // Reserved
+  header.writeUInt16LE(1, 2); // Type: 1 = ICO
+  header.writeUInt16LE(1, 4); // Image count
+  header.writeUInt8(48, 6); // Width
+  header.writeUInt8(48, 7); // Height
+  header.writeUInt8(0, 8); // Color count
+  header.writeUInt8(0, 9); // Reserved
+  header.writeUInt16LE(1, 10); // Color planes
+  header.writeUInt16LE(32, 12); // Bits per pixel
+  header.writeUInt32LE(pngBuffer.length, 14); // Image data size
+  header.writeUInt32LE(22, 18); // Offset to image data
+
+  const icoBuffer = Buffer.concat([header, pngBuffer]);
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(outputPath, icoBuffer);
+  console.log(`Generated [ICO 48x48]: ${outputPath} (${icoBuffer.length} bytes)`);
+}
+
 async function main() {
   const rootDir = path.join(__dirname, "..");
   const publicDir = path.join(rootDir, "public");
 
-  // 1. Icônes vectorielles publiques
+  // 1. Icônes vectorielles publiques + favicon.ico
   fs.writeFileSync(
     path.join(publicDir, "icon-192.svg"),
     buildSvg({ mode: "rounded", glyphScale: 1, width: 192, height: 192 })
@@ -86,13 +113,20 @@ async function main() {
     path.join(publicDir, "icon-512.svg"),
     buildSvg({ mode: "rounded", glyphScale: 1, width: 512, height: 512 })
   );
+  await renderFaviconIco(path.join(publicDir, "favicon.ico"));
 
-  // 2. Icônes PWA + Apple Touch
+  // 2. Icônes PWA (noms originaux + nouveaux noms app-icon-* pour forcer le rafraîchissement OS/PWA) + Apple Touch
   await renderPng({
     size: 192,
     mode: "rounded",
     glyphScale: 1.0,
     outputPath: path.join(publicDir, "icon-192.png"),
+  });
+  await renderPng({
+    size: 192,
+    mode: "rounded",
+    glyphScale: 1.0,
+    outputPath: path.join(publicDir, "app-icon-192.png"),
   });
   await renderPng({
     size: 512,
@@ -102,9 +136,21 @@ async function main() {
   });
   await renderPng({
     size: 512,
+    mode: "rounded",
+    glyphScale: 1.0,
+    outputPath: path.join(publicDir, "app-icon-512.png"),
+  });
+  await renderPng({
+    size: 512,
     mode: "opaque",
     glyphScale: 0.76,
     outputPath: path.join(publicDir, "icon-maskable-512.png"),
+  });
+  await renderPng({
+    size: 512,
+    mode: "opaque",
+    glyphScale: 0.76,
+    outputPath: path.join(publicDir, "app-icon-maskable-512.png"),
   });
   await renderPng({
     size: 180,

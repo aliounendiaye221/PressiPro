@@ -1,5 +1,10 @@
--- CreateEnum
-CREATE TYPE "ExpenseCategory" AS ENUM ('PRODUITS', 'LIVRAISON', 'MATERIEL', 'CHARGES_FIXES', 'SALAIRES', 'AUTRE');
+-- CreateEnum (idempotent pour les bases déjà synchronisées hors Prisma Migrate)
+DO $$
+BEGIN
+  CREATE TYPE "ExpenseCategory" AS ENUM ('PRODUITS', 'LIVRAISON', 'MATERIEL', 'CHARGES_FIXES', 'SALAIRES', 'AUTRE');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
 
 -- CreateTable
 CREATE TABLE IF NOT EXISTS "Expense" (

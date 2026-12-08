@@ -12,7 +12,7 @@ function computeGrowth(current: number, previous: number): number | null {
   return Math.round(((current - previous) / previous) * 100);
 }
 
-export async function GET(request?: NextRequest) {
+export async function GET(request: NextRequest) {
   try {
     const session = await requireTenantSession();
     const tenantId = session.tenantId;
